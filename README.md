@@ -66,4 +66,28 @@ A repó az alábbi fő területekre tagolódik (a részletes tervek a megfelelő
 
 ## 🤝 Közreműködés
 
+
+All-Tests-Informatical-Pieces/
+├── README.md                                 <-- [Forrás 1] Fő README (az előbb elkészített verzió)
+├── automation/
+│   └── 01_automation_concept.md              <-- [Forrás 7] GitHub auto-pull és frissítési komponensek
+├── boot/
+│   └── 02_boot_menu_concept.md               <-- [Forrás 6] Boot menü elemei, választható komponensek
+├── live_systems/
+│   └── 03_live_os_concept.md                 <-- [Forrás 8] Linux, WinXP, Win7/10, DOS, Unix Live listák
+├── tests/
+│   ├── drives/
+│   │   ├── 04_drives_overview_concept.md     <-- [Forrás 4] Háttértár tesztek gyűjtője (ODD, HDD, SSD, Flash)
+│   │   └── optical/
+│   │       ├── 05_optical_quickstart.md      <-- [Forrás 2] Rövid használati útmutató (kicsomagolás, túlírás)
+│   │       ├── 06_optical_conception.md      <-- [Forrás 3] Részletes működési elv és hibakeresés
+│   │       └── src/                          <-- Ide kerül a saját fejlesztésű program kódja!
+│   ├── motherboard/
+│   │   └── 07_motherboard_concept.md         <-- [Forrás 9] Chip, POST, szenzorok, BIOS, port tesztek
+│   ├── ram_cpu_gpu/
+│   │   └── 08_ram_cpu_gpu_concept.md         <-- [Forrás 10] Memtest86, CPU, GPU, FPU tesztek
+│   └── expansion_cards/
+│       └── 09_cards_concept.md               <-- [Forrás 5] LAN, Optikai, LPT, COM, USB, SATA/M.2 kártyák
+
+
 A projekt folyamatos fejlesztés alatt áll. Minden ötletet, hibajelentést vagy fejlesztési javaslatot szívesen fogadok!
