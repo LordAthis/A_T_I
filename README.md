@@ -67,6 +67,54 @@ A repó az alábbi fő területekre tagolódik (a részletes tervek a megfelelő
 ## 🤝 Közreműködés
 
 
+# All Tests Informatical Pieces
 
+**Jelenlegi verzió:** `v0.3.0`
+
+Átfogó, hardveres diagnosztikai és tesztelő csomag számítógépes alkatrészek állapotfelméréséhez, többplatformos (Windows és Linux) támogatással, külső segédprogramok nélkül.
+
+---
+
+## Verziótörténet és beépített funkciók (Changelog)
+
+### `v0.3.0` (Jelenlegi kiadás)
+* **Többplatformos (Cross-Platform) fordítás:** A program mostantól párhuzamosan fordul **Windows (`.exe`)** és **Linux (Debian / Ubuntu / Linux Mint x86_64 bináris)** rendszerekre a GitHub Actions segítségével.
+* **LAN Hálózati Sebességmérő és Port/Tűzfal Diagnosztika (Kétoldali Kliens/Szerver):**
+  * Automatikus hálózati felderítés (UDP Broadcast) a helyi hálózaton futó másik `All Tests` példány megtalálásához.
+  * Kétirányú (oda-vissza) sávszélesség- és késleltetésmérés két gép között.
+  * Port- és protokoll-ellenőrzés (`SSH:22`, `HTTP:80`, `HTTPS:443`, `SMB:445`, `RDP:3389`, valamint egyedi portok) tűzfal- és átjáró-blokkolás detektálásával.
+* **USB Port és Eszköz Sebességmérő:** Külső meghajtók és USB portok írási/olvasási átviteli sebességének mérése.
+* **Bootolható Pendrive / HDD / SSD Készítő ("Rufus-szerű" eszköz):**
+  * Célmeghajtó kiválasztása és előkészítése bootolható GRUB/Syslinux alapú boot menüvel (`boot/grub/grub.cfg`).
+  * Automatikus **Memtest86+** letöltés és integrálás a boot menübe (bővíthető struktúrával további Live/diagnosztikai eszközökhöz).
+
+### `v0.2.0`
+* **Optikai Meghajtó Firmware és Cache diagnosztika:** Gyártó, modell, Firmware verzió lekérdezése, valamint belső olvasási puffer (RAM cache) méret- és sebességbecslés.
+* **HDD / SSD / Flash Kártya tesztelő:** Szekvenciális nyers szektorolvasás, véletlenszerű elérési idő (Seek) mérés, valamint valós fizikai írási (cache-flush) és visszaolvasási sebességmérés.
+* **Alaplap, BIOS, CPU, RAM és Szenzor lekérdező:** Hardverazonosítók, memóriamodulok kiosztása és ACPI hőmérséklet-szenzorok kiolvasása.
+
+### `v0.1.0`
+* **Optikai Meghajtó Alapmodul:** Túlírt teszt-image generátor (CD / DVD / Blu-Ray) + `.md5` fájl készítés.
+* **Beépített Lemezíró:** Külső program nélküli ISO kiírás.
+* **Teljes Olvasási Sebesség és Integritás Teszt:** Valós idejű sebességgörbe ("EKG" ingadozás-detektálással) és bitpontos MD5 ellenőrzés.
+* **Speciális Boot-szekció Elemző:** `0–19.` szektorok (MBR / ISO9660 / El Torito Boot Record) közvetlen olvasása és ellenőrzése.
+
+---
+
+## Tervezett fejlesztések (Roadmap – Későbbi megvalósításra felírva)
+
+1. **RAM és CPU terheléses / stabilitási teszt:** Saját fejlesztésű memóriablokk-ellenőrző algoritmusok (írás-olvasás mintázatokkal) és többmagos CPU/FPU terheléses stabilitási teszt.
+2. **macOS támogatás (Régi és új gépekre is):** Külön macOS verziók fordítása, beleértve a régebbi Intel-alapú (és akár PowerPC / korai 64-bites) Mac gépeken is natívan futó kiadásokat.
+3. **Natív Grafikus Felület (GUI):** Platformfüggetlen vagy rendszer-natív ablakos felület kialakítása a konzolos menü mellé/helyett.
+4. **Boot Menü bővítése:** További Live rendszerek (Linux, Windows PE, DOS) és hardvertesztek integrálása a bootolható pendrive menüjébe.
+5. **Bővítőkártyák és Alaplapi Portok mélytesztje:** LPT, COM, SATA/SAS/M.2 és optikai hálózati kártyák célzott tesztjei.
+
+---
+
+## Projekt felépítése és GitHub Automata Fordítás
+
+* `.github/workflows/build.yml` – Automatikus fordítás **Windows (`optical_tester.exe`)** és **Linux (`optical_tester-linux-x64`)** platformokra.
+* `tests/drives/optical/Cargo.toml` – Rust projekt konfiguráció.
+* `tests/drives/optical/src/main.rs` – Teljes többplatformos forráskód.
 
 
