@@ -1,4 +1,4 @@
-name: Build Optical Tester EXE
+name: Build Hardware Tester EXE
 
 on:
   push:
@@ -25,5 +25,5 @@ jobs:
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
-          name: optical_tester-windows-x64
+          name: optical_tester-v0.2.0-windows-x64
           path: tests/drives/optical/target/release/optical_tester.exe
