@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::process::Command;
 use std::time::Instant;
@@ -14,12 +14,17 @@ const BD_OVERBURN_SECTORS: u64 = 12_219_800;
 fn main() {
     loop {
         println!("\n========================================================");
-        println!("   ALL TESTS - OPTIKAI MEGHAJTÓ TESZTELŐ v1.0 (RUST)");
+        println!("   ALL TESTS - HARDVER & MEGHAJTÓ TESZTELŐ v0.2 (RUST)");
         println!("========================================================");
+        println!("--- OPTIKAI MEGHAJTÓ (CD / DVD / BLU-RAY) ---");
         println!("1. Túlírt Teszt-Image + MD5 generálása (CD / DVD / BD)");
         println!("2. Teszt-Image kiírása lemezre (Beépített Windows író)");
         println!("3. Teljes Olvasási Sebesség + MD5 Integritás Teszt");
         println!("4. SPECIÁLIS: Lemez Boot-szekció (El Torito / MBR) olvasása");
+        println!("5. Meghajtó Firmware, Puffer (Cache) lekérdezés és Cache-teszt");
+        println!("--- HÁTTÉRTÁRAK & RENDSZER ---");
+        println!("6. HDD / SSD / Flash Kártya Nyers Olvasási Sebesség & Szektor Teszt");
+        println!("7. Alaplap, BIOS, CPU, RAM és Szenzorok lekérdezése");
         println!("0. Kilépés");
         println!("--------------------------------------------------------");
         print!("Válassz menüpontot: ");
@@ -32,6 +37,9 @@ fn main() {
             "2" => burn_image_menu(),
             "3" => run_drive_test_menu(),
             "4" => read_boot_sector_menu(),
+            "5" => optical_firmware_and_cache_menu(),
+            "6" => storage_drive_test_menu(),
+            "7" => motherboard_and_sensors_menu(),
             "0" => break,
             _ => println!("Érvénytelen választás!"),
         }
@@ -306,7 +314,6 @@ fn read_boot_sector_menu() {
             println!("\n[OK] Boot tartomány (0-19. szektor) sikeresen beolvasva!");
             println!("Boot szekció MD5 hash: {}", boot_md5);
 
-            // MBR Boot szignatúra (0. szektor vége: 510. és 511. bájt = 0x55 0xAA)
             let has_mbr_sig = boot_area[510] == 0x55 && boot_area[511] == 0xAA;
             println!("MBR Boot szignatúra (55 AA): {}", if has_mbr_sig { "IGEN" } else { "NEM" });
 
@@ -346,6 +353,277 @@ fn read_boot_sector_menu() {
             println!("HIBA a Boot szekció olvasásakor! A lemez nem bootolható vagy sérült a belső sáv! ({})", e);
         }
     }
+}
+
+/// 5. MODUL: Meghajtó Firmware lekérdezése + Cache (Puffer) méret és sebesség teszt
+fn optical_firmware_and_cache_menu() {
+    println!("\n--- FIRMWARE ÉS PUFFER (CACHE) DIAGNOSZTIKA ---");
+    print!("Add meg a meghajtó betűjelét (pl. D): ");
+    io::stdout().flush().unwrap();
+    let drive = read_line().trim().replace(":", "").to_uppercase();
+
+    // 1. Firmware és hardver azonosítók lekérdezése WMI / CIM és IMAPI2 segítségével
+    let ps_info = format!(
+        r#"
+        $cd = Get-CimInstance Win32_CDROMDrive | Where-Object {{ $_.Drive -eq "{0}:" }}
+        if ($cd) {{
+            Write-Host "Gyártó / Modell:   " $cd.Name
+            Write-Host "Meghajtó betűjel:  " $cd.Drive
+            Write-Host "Média típusa:      " $cd.MediaType
+            Write-Host "PNP Device ID:     " $cd.PNPDeviceID
+            Write-Host "Állapot:           " $cd.Status
+        }} else {{
+            Write-Host "Nem található optikai meghajtó a {0}: betűjelen."
+        }}
+        try {{
+            $rec = New-Object -ComObject IMAPI2.MsftDiscRecorder2
+            $dm = New-Object -ComObject IMAPI2.MsftDiscMaster2
+            foreach ($id in $dm) {{
+                $rec.InitializeDiscRecorder($id)
+                if ($rec.VolumePathNames -match "{0}:") {{
+                    Write-Host "Gyártó (Vendor):   " $rec.VendorId
+                    Write-Host "Termék (Product):  " $rec.ProductId
+                    Write-Host "Firmware verzió:   " $rec.ProductRevision
+                }}
+            }}
+        }} catch {{}}
+        "#,
+        drive
+    );
+
+    println!("\n[1/2] Hardver és Firmware adatok lekérdezése...");
+    let output = Command::new("powershell")
+        .args(&["-NoProfile", "-Command", &ps_info])
+        .output()
+        .expect("Nem sikerült lekérdezni a meghajtó adatait.");
+    println!("{}", String::from_utf8_lossy(&output.stdout));
+
+    // 2. Cache (Puffer) határ és sebesség teszt (Burst Read vs. Media Read + Puffer írás/olvasás)
+    println!("[2/2] Meghajtó Cache (Puffer) határ és átviteli sebesség teszt...");
+    println!("(Ehhez egy adatokkal teli vagy teszt lemeznek kell lennie a meghajtóban!)");
+
+    let raw_path = format!(r"\\.\{}:", drive);
+    let mut device = match OpenOptions::new().read(true).open(&raw_path) {
+        Ok(f) => f,
+        Err(e) => {
+            println!("HIBA: Nyisd meg Rendszergazdaként a Cache teszthez! ({})", e);
+            return;
+        }
+    };
+
+    // Először beolvasunk 8 MB-ot, hogy feltöltődjön a meghajtó belső RAM puffere
+    let mut warmup = vec![0u8; 4096 * SECTOR_SIZE]; // 8 MB
+    if device.read_exact(&mut warmup).is_err() {
+        println!("Nincs olvasható lemez a meghajtóban, a lemez-cache teszt kihagyva.");
+        return;
+    }
+
+    println!("\n--- Puffer (Cache) Átviteli Sebesség Teszt (Ismételt szektorolvasás) ---");
+    println!("Blokkméret | Olvasási sebesség | Értékelés");
+    println!("{}", "-".repeat(55));
+
+    // Különböző méretű blokkok (64 KB-tól 8 MB-ig) újraolvasása a lemez elejéről:
+    // Amíg a blokk belefér a meghajtó belső RAM cache-ébe, a sebesség extrém magas (busz-sebesség).
+    // Amint túllépi a cache méretét, visszaesik a fizikai korong olvasási sebességére!
+    let test_sizes_kb = [64, 256, 512, 1024, 2048, 4096, 8192];
+    let mut detected_cache_kb = 0;
+
+    for &kb in &test_sizes_kb {
+        let byte_len = kb * 1024;
+        let mut buf = vec![0u8; byte_len];
+
+        // Visszaugrás a 16. szektorra (közvetlenül a cache-elt zónába)
+        let _ = device.seek(SeekFrom::Start(16 * SECTOR_SIZE as u64));
+        // Első olvasás: betöltés a meghajtó pufferébe
+        let _ = device.read_exact(&mut buf);
+
+        // Második olvasás: mérés közvetlenül a pufferből
+        let _ = device.seek(SeekFrom::Start(16 * SECTOR_SIZE as u64));
+        let start = Instant::now();
+        let res = device.read_exact(&mut buf);
+        let elapsed = start.elapsed().as_secs_f64();
+
+        if res.is_ok() && elapsed > 0.0 {
+            let speed_mb = (kb as f64 / 1024.0) / elapsed;
+            let note = if speed_mb > 35.0 {
+                detected_cache_kb = kb;
+                "CACHE HIT (Belső RAM pufferből)"
+            } else {
+                "LEMEZ OLVASÁS (Puffer megtelt)"
+            };
+            println!("{:>6} KB  | {:>10.2} MB/s  | {}", kb, speed_mb, note);
+        }
+    }
+
+    if detected_cache_kb > 0 {
+        println!("\n[EREDMÉNY] Becsült aktív olvasási puffer (Cache) méret: ~{} KB ({:.1} MB)", detected_cache_kb, detected_cache_kb as f64 / 1024.0);
+    } else {
+        println!("\n[EREDMÉNY] A meghajtó nem gyorsítótárazta a szektorokat vagy kikapcsolt a read-ahead puffer.");
+    }
+}
+
+/// 6. MODUL: HDD / SSD / Flash Kártya Nyers Olvasási Sebesség, Cache és Szektor Teszt
+fn storage_drive_test_menu() {
+    println!("\n--- HDD / SSD / FLASH KÁRTYA DIAGNOSZTIKA ---");
+
+    // Fizikai meghajtók listázása
+    let ps_disks = r#"
+        Get-CimInstance Win32_DiskDrive | ForEach-Object {
+            $gb = [math]::Round($_.Size / 1GB, 2)
+            Write-Host ("Index: {0} | Modell: {1} | Méret: {2} GB | Interfész: {3}" -f $_.Index, $_.Model, $gb, $_.InterfaceType)
+        }
+    "#;
+    let out = Command::new("powershell")
+        .args(&["-NoProfile", "-Command", ps_disks])
+        .output()
+        .unwrap();
+    println!("{}", String::from_utf8_lossy(&out.stdout));
+
+    println!("Válassz teszt módot:");
+    println!("1. Nyers fizikai meghajtó olvasási sebesség + véletlenszerű szektor teszt (nem romboló)");
+    println!("2. Fájlrendszer szintű Írás / Olvasás / Cache sebesség teszt (megadott meghajtón)");
+    print!("Választás (1-2): ");
+    io::stdout().flush().unwrap();
+
+    match read_line().trim() {
+        "1" => {
+            print!("Add meg a fizikai meghajtó számát (Index, pl. 0 vagy 1): ");
+            io::stdout().flush().unwrap();
+            let idx = read_line().trim().to_string();
+            let raw_path = format!(r"\\.\PhysicalDrive{}", idx);
+
+            let mut disk = match OpenOptions::new().read(true).open(&raw_path) {
+                Ok(f) => f,
+                Err(e) => {
+                    println!("HIBA: Futtasd Rendszergazdaként! ({})", e);
+                    return;
+                }
+            };
+
+            println!("\nSzekvenciális nyers olvasás teszt (első 256 MB)...");
+            let mut buf = vec![0u8; 1024 * 1024]; // 1 MB blokk
+            let start = Instant::now();
+            let mut read_mb = 0;
+            let mut errors = 0;
+
+            for _ in 0..256 {
+                match disk.read_exact(&mut buf) {
+                    Ok(_) => read_mb += 1,
+                    Err(_) => {
+                        errors += 1;
+                        let _ = disk.seek(SeekFrom::Current(4096));
+                    }
+                }
+            }
+            let elapsed = start.elapsed().as_secs_f64();
+            let speed = read_mb as f64 / elapsed;
+            println!("Szekvenciális olvasás: {:.2} MB/s ({} MB, {} szektorhiba)", speed, read_mb, errors);
+
+            // Véletlenszerű ugrálás (fejmozgató / elérési idő teszt)
+            println!("Véletlenszerű elérési idő (Seek) teszt 100 különböző pozíción...");
+            let mut small_buf = [0u8; 4096];
+            let seek_start = Instant::now();
+            for i in 0..100u64 {
+                let offset = (i * 10_485_760) + 4096; // 10 MB-os ugrások
+                if disk.seek(SeekFrom::Start(offset)).is_ok() {
+                    let _ = disk.read_exact(&mut small_buf);
+                }
+            }
+            let seek_ms = (seek_start.elapsed().as_secs_f64() * 1000.0) / 100.0;
+            println!("Átlagos elérési idő (Seek): {:.2} ms (SSD: <1 ms | HDD: 8-16 ms)", seek_ms);
+        }
+        "2" => {
+            print!("Add meg a meghajtó betűjelét (pl. C vagy E): ");
+            io::stdout().flush().unwrap();
+            let drive = read_line().trim().replace(":", "").to_uppercase();
+            let test_file_path = format!(r"{}:\alltests_cache_bench.tmp", drive);
+
+            println!("128 MB-os tesztfájl írása (Írási sebesség + Cache teszt)...");
+            let data = vec![0xA5u8; 1024 * 1024]; // 1 MB minta
+
+            let write_start = Instant::now();
+            {
+                let mut f = match File::create(&test_file_path) {
+                    Ok(file) => file,
+                    Err(e) => {
+                        println!("Nem sikerült létrehozni a tesztfájlt: {}", e);
+                        return;
+                    }
+                };
+                for _ in 0..128 {
+                    f.write_all(&data).unwrap();
+                }
+                f.sync_all().unwrap(); // Fizikai kiírás kényszerítése (Cache ürítés)
+            }
+            let write_sec = write_start.elapsed().as_secs_f64();
+            println!("Valós fizikai írási sebesség (Cache flush-sal): {:.2} MB/s", 128.0 / write_sec);
+
+            // Azonnali visszaolvasás (OS + Meghajtó Cache sebesség mérése)
+            let read_start = Instant::now();
+            {
+                let mut f = File::open(&test_file_path).unwrap();
+                let mut rbuf = vec![0u8; 1024 * 1024];
+                for _ in 0..128 {
+                    f.read_exact(&mut rbuf).unwrap();
+                }
+            }
+            let read_sec = read_start.elapsed().as_secs_f64();
+            println!("Olvasási sebesség (Cache-ből):                 {:.2} MB/s", 128.0 / read_sec);
+
+            let _ = fs::remove_file(&test_file_path);
+            println!("Ideiglenes tesztfájl törölve.");
+        }
+        _ => println!("Érvénytelen választás!"),
+    }
+}
+
+/// 7. MODUL: Alaplap, BIOS, CPU, RAM és Hőmérséklet Szenzorok lekérdezése
+fn motherboard_and_sensors_menu() {
+    println!("\n--- ALAPLAP, BIOS, HARDVER ÉS SZENZOR LEKÉRDEZŐ ---");
+
+    let ps_hw = r#"
+        Write-Host "=== ALAPLAP & BIOS ==="
+        $mb = Get-CimInstance Win32_BaseBoard
+        $bios = Get-CimInstance Win32_BIOS
+        Write-Host "Alaplap gyártó:  " $mb.Manufacturer
+        Write-Host "Alaplap modell:  " $mb.Product
+        Write-Host "Sorozatszám:     " $mb.SerialNumber
+        Write-Host "BIOS verzió:     " $bios.SMBIOSBIOSVersion
+        Write-Host "BIOS dátum:      " $bios.ReleaseDate
+
+        Write-Host "`n=== PROCESSZOR (CPU) ==="
+        $cpu = Get-CimInstance Win32_Processor
+        foreach ($c in $cpu) {
+            Write-Host "CPU Név:         " $c.Name
+            Write-Host "Magok / Szálak:  " $c.NumberOfCores "/" $c.NumberOfLogicalProcessors
+            Write-Host "Max órajel:      " $c.MaxClockSpeed "MHz"
+        }
+
+        Write-Host "`n=== MEMÓRIA (RAM MODULOK) ==="
+        $ram = Get-CimInstance Win32_PhysicalMemory
+        foreach ($r in $ram) {
+            $gb = [math]::Round($r.Capacity / 1GB, 2)
+            Write-Host ("Slot: {0} | {1} GB | {2} MHz | Gyártó: {3} | Cikkszám: {4}" -f $r.DeviceLocator, $gb, $r.Speed, $r.Manufacturer, $r.PartNumber)
+        }
+
+        Write-Host "`n=== HŐMÉRSÉKLET SZENZOROK (ACPI) ==="
+        try {
+            $temps = Get-CimInstance -Namespace "root/wmi" -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop
+            foreach ($t in $temps) {
+                $celsius = [math]::Round(($t.CurrentTemperature / 10) - 273.15, 1)
+                Write-Host ("Zóna: {0} -> {1} °C" -f $t.InstanceName, $celsius)
+            }
+        } catch {
+            Write-Host "ACPI hőmérséklet szenzor nem elérhető (Futtasd Rendszergazdaként vagy a BIOS nem publikálja WMI-n)."
+        }
+    "#;
+
+    let output = Command::new("powershell")
+        .args(&["-NoProfile", "-Command", ps_hw])
+        .output()
+        .expect("Nem sikerült lekérdezni a hardveradatokat!");
+
+    println!("{}", String::from_utf8_lossy(&output.stdout));
 }
 
 fn read_line() -> String {
