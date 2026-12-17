@@ -1,4 +1,4 @@
-name: Build Hardware Tester EXE
+name: Build All Tests (Windows & Linux)
 
 on:
   push:
@@ -10,7 +10,6 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,12 +17,31 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build release binary
+      - name: Build Windows EXE
         working-directory: tests/drives/optical
         run: cargo build --release
 
-      - name: Upload EXE artifact
+      - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: optical_tester-v0.2.0-windows-x64
+          name: all-tests-v0.3.0-windows-x64
           path: tests/drives/optical/target/release/optical_tester.exe
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Linux Binary (Debian/Ubuntu/Mint)
+        working-directory: tests/drives/optical
+        run: cargo build --release
+
+      - name: Upload Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-tests-v0.3.0-linux-debian-ubuntu-mint-x64
+          path: tests/drives/optical/target/release/optical_tester
