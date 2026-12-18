@@ -1,3 +1,7 @@
-/target/
+# Rust build kimenet (bármely mélységben)
+target/
 
+# Generált teszt-image-ek és riportok
 *.iso
+a_t_i_riport_*.*
+a_t_i_bench.tmp
