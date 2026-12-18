@@ -1,108 +1,118 @@
 # A_T_I – Egységes Rendszerterv és Specifikáció
 
-## 1. Projektcél és archiválási szabályok
-Az **a_t_i** (All Tests Informatical Pieces) egy többplatformos (Windows, Linux, macOS) natív hardverdiagnosztikai csomag, amely grafikus (`GUI`) és parancssori (`--cli`) módban is működik.
+> Állapot: a projekt a **v0.8**-as kiadásnál tart. A terv a **v0.9.0**-tól kezdve számozza a következő kiadásokat.
+> Jelölések: ✅ kész · 🟡 részben kész · ⬜ tervezett
 
-* **2009-es örökség megőrzése (`_old/`):** A `drive/optical/conception.md`, a `drive/optical/README.MD`, valamint a mellettük található régi teszt-image-ek (`CdRomTeszt.zip`, `DVDRomTeszt.zip`) és képek (`001.jpg`–`003.jpg`) nem törlődnek, hanem a gyökérkönyvtárban létrehozott `_old/optical_2009/` mappába kerülnek át. Ezek régi gépeken Total Commanderrel és Nero/PowerISO íróval továbbra is használhatók.
-* **Jelenlegi kódstruktúra megtartása:** A `tests/drives/optical/` alatti Rust projekt és a `.github/workflows/build.yml` helye változatlan marad, a tervezési `.md` fájlok pedig ebbe az egységes `terv.md` dokumentumba olvadnak össze.
-* **Ismétlésmentes felépítés (DRY):** A közös elemek (riportmotor, parancsfuttató, szenzorkiolvasó, grafikonrajzoló, letöltő) egyszer kerülnek megírásra, és minden tesztmodul ezekre támaszkodik.
+## 1. Projektcél és alapelvek
 
----
+Az **a_t_i** (All Tests Informatical Pieces) egy többplatformos (Windows, Linux, macOS) natív hardverdiagnosztikai csomag, grafikus (`GUI`) és parancssori (`--cli`) módban is.
 
-## 2. Mappaszerkezet és takarítási lista
+* **2009-es örökség (`_old/optical_2009/`):** a régi optikai leírások, teszt-image-ek (`CdRomTeszt.zip`, `DVDRomTeszt.zip`) és képek változatlanul megőrződnek; régi gépeken Total Commanderrel és Nero/PowerISO íróval továbbra is használhatók.
+* **Ismétlésmentesség (DRY):** a közös elemek egyszer vannak megírva a `base` rétegben, a tesztmodulok erre épülnek.
+* **Biztonság elöl:** alapból semmi sem ír nyers eszközre. Destruktív művelet csak külön megerősítéssel (lásd 4. szakasz).
+* **Őszinte eredmények:** egy gomb csak azt jelentheti, hogy „OK”, amit tényleg megmért. Ami nem mérhető az adott rendszeren, arról a program ezt írja ki (nem hallgat, nem hamisít).
+* **Nem terjesztünk licencelt rendszereket:** Windows/WinXP/WinPE képeket a program nem csomagol és nem tölt le; a felhasználó saját forrásfájlt ad meg (lásd 3/D).
 
-### Megmaradó és új mappák
+## 2. Mappaszerkezet
+
 ```text
 A_T_I/
-├── README.md                  # Fő projektismertető és telepítési útmutató
-├── terv.md                    # Ez az egyesített fejlesztési terv és specifikáció
+├── README.md                  # Felhasználói ismertető, telepítés, changelog
+├── terv.md                    # Ez a dokumentum
 ├── .gitignore
-├── .github/
-│   └── workflows/
-│       └── build.yml          # Automata többplatformos fordítás (megmarad a helyén)
-├── _old/                      # Régi, 2009-es optikai tesztarchívum (megőrzésre)
-│   └── optical_2009/
-│       ├── conception.md
-│       ├── README.MD
-│       ├── CdRomTeszt.zip
-│       ├── DVDRomTeszt.zip
-│       ├── 001.jpg
-│       ├── 002.jpg
-│       └── 003.jpg
-└── tests/
-    └── drives/
-        └── optical/           # A teljes Rust alkalmazás (megmarad a helyén)
-            ├── Cargo.toml
-            ├── Cargo.lock
-            └── src/
-                └── main.rs    # (Tervezetten belső modulokra bontva)
+├── .github/workflows/build.yml
+├── _old/optical_2009/         # 2009-es anyagok (csak megőrzés)
+└── tests/drives/optical/      # A teljes Rust alkalmazás (a helye marad)
+    ├── Cargo.toml / Cargo.lock
+    └── src/
+        ├── main.rs            # Belépési pont, parancssori kapcsolók elosztása
+        ├── app.rs             # GUI keret, fülek, feladatindító (start_task)
+        ├── cli.rs             # --cli mód és súgó
+        ├── base/              # KÖZÖS ALAPRÉTEG (✅ v0.9.0)
+        │   ├── state.rs       #   SharedState, napló (log_msg), CardAvailability
+        │   ├── sys_exec.rs    #   run_cmd / run_ps / log_output, has_word, collect_files, eszközút
+        │   ├── report.rs      #   MD / JSON / TXT riportmotor
+        │   └── download.rs    #   letöltő + kicsomagoló
+        ├── optical.rs         # optikai olvasás/MD5, boot-szekció, firmware/cache, image-gyártás, írás
+        ├── storage.rs         # háttértár sebességmérés
+        ├── cpu_ram.rs         # RAM bitminta teszt, CPU/FPU terhelés
+        ├── sysinfo.rs         # alaplap / BIOS / szenzor lekérdezés
+        ├── cards.rs           # kártyák és portok felderítése + állapotlekérdezés
+        ├── lan.rs             # LAN sebességmérés, port/tűzfal ellenőrzés
+        └── boot.rs            # bootolható eszköz, Memtest86+, GRUB menü
 ```
 
-### Törölhető fájlok és mappák az összevonás után
-Miután a tartalmuk bekerült a `terv.md` fájlba és a régi optikai anyagok átkerültek az `_old/` mappába, az alábbiak törölhetők:
-* `Cards/` mappa és `Cards/list.md`
-* `Live/` mappa és `Live/list.md`
-* `boot/` mappa és `boot/README.md`
-* `drive/` teljes mappa (a `drive/list.md` törlése és a `drive/optical/` tartalmának `_old/optical_2009/` alá mozgatása után)
-* `git/` mappa és `git/README.md`
-* `motherboard/` mappa és `motherboard/list.md`
-* `priority_test/` mappa és `priority_test/list.md`
+> Megjegyzés: a közös réteg modulneve `base` (nem `core`), mert a `core` név a Rust szabványkönyvtár egyik crate-jével ütközne.
 
----
+## 3. Funkcionális terv
 
-## 3. Összevont funkcionális terv (a régi `.md` fájlok alapján kiegészítve)
+### A. Háttértárak és optikai meghajtók
+* ✅ Túlírt CD/DVD/BD image + MD5 generátor, olvasási sebességgörbe, MD5-ellenőrzés, 0–19. szektoros boot-elemző, firmware/cache teszt, lemezíró (Windows `isoburn`, Linux `xorriso`, macOS `hdiutil`).
+* ⬜ Írás utáni kötelező bitpontos visszaellenőrzés, újraírható korongok kezelése.
+* ⬜ Gyorsított teszt: véletlenszerű olvasás, fej kimozgatása a korong szélére.
+* ✅ HDD/SSD/Flash: 128 MB írás/flush/olvasás fájlalapú mérés.
+* ⬜ **S.M.A.R.T. / NVMe egészség** (hőmérséklet, üzemóra, hibás szektorok, kopás). Linuxon jelenleg csak `smartctl -H` összegzés van.
+* ⬜ **Nyers szektor-teszt** csak „Biztonsági szabályok” szerint (4. szakasz).
 
-### A. Háttértárak és optikai meghajtók (forrás: `drive/list.md`, `conception.md`, `README.MD`)
-* **Optikai meghajtók (CD / DVD / Blu-ray):**
-  * Enyhén túlírt lemezképek használata, hogy a fejmozgató motor és az olvasófej a korong legkülső széléig is kimozduljon (így a mechanikai/elektronikai hibák is kiszűrhetők).
-  * Bitpontos MD5 integritás-ellenőrzés (a korábbi `Cd_Ellenozes.md5` és `DVD_Ellenozes.md5` logikájának natív beépítése), külön CD-re, DVD-re és tervezetten Blu-ray-re.
-  * Folyamatos olvasási sebességgörbe mérése (a Nero Speed Test "EKG-szerű" ingadozásainak detektálására), kiegészítve gyorsított véletlenszerű olvasással és a 0–19. boot-szektorok ellenőrzésével.
-  * Firmware/Flash verzió és ideiglenes tár (Cache/puffer) méretének és működésének tesztelése.
-  * Íróeszközöknél írás + kötelező bitpontos visszaellenőrzés (újraírható korongok támogatásával).
-* **HDD, SSD és Flash kártyák:**
-  * Nyers szektor- és cache-flush írási/olvasási sebességmérés.
-  * *Kiegészítés:* S.M.A.R.T. és NVMe egészségügyi mutatók (hőmérséklet, üzemóra, hibás szektorok, TBW kopási szint) kiolvasása és adatvédelmi zárolás írási teszt előtt.
+### B. Processzor, memória, grafika
+* ✅ RAM bitminta (0x00/0xFF/0xAA/0x55), ✅ többmagos CPU/FPU terhelés.
+* ⬜ RAM: Walking 1s/0s, checkerboard, véletlen minta; CPU Teszt 1 (egész/logikai) és Teszt 2 (FPU/vektor) külön profilként.
+* ⬜ **GPU:** Teszt 1 (számítási/shader terhelés), Teszt 2 (VRAM és képkockaidő). Döntés kell a grafikus API-ról: `wgpu` (nagyobb bináris, de egységes) vagy platformspecifikus. A VRAM teljes lefedése API-n át nem garantálható, ezt a riportban jelezni kell. GPU-teszt csak GUI módban érhető el.
+* ⬜ **Túlmelegedés elleni leállítás** minden terhelési modulnál. Függ a 3. lépés szenzorrétegétől. Ha a hőmérséklet nem olvasható, a program figyelmeztet, és csak megerősítés után fut tovább.
 
-### B. Processzor, memória és grafika (forrás: `priority_test/list.md`)
-* **Memória (RAM):**
-  * Külső eszközök (pl. Memtest86+ és további memtest variánsok) integrálása a boot-környezetbe.
-  * Natív, bitmintás RAM-stabilitási teszt (Walking 1s/0s, Checkerboard, Random) a szabad fizikai memórián.
-* **Processzor (CPU / FPU):**
-  * Több különböző terhelési profil (CPU Teszt 1 – egészszámos/logikai, CPU Teszt 2 – többmagos lebegőpontos FPU és egyéb kiegészítő utasításkészletek).
-* **Grafikus vezérlő (GPU):**
-  * Kétlépcsős vizsgálat: GPU Teszt 1 (általános számítási/shader terhelés) és GPU Teszt 2 (VRAM videómemória-ellenőrzés és képkockaidő-stabilitás).
-  * *Kiegészítés:* Központi túlmelegedés elleni leállítás minden terhelési modulnál.
+### C. Alaplap és bővítőkártyák
+* ✅ Alaplap/BIOS/CPU/RAM leltár (Linuxon sysfs/DMI, Windows WMI, macOS `system_profiler`).
+* ⬜ Szenzorok (hőmérséklet, ventilátor, feszültség): Linux `lm-sensors`, Windows WMI, macOS. Feszültségek és ventilátor-fordulat sok gépen nem érhető el az operációs rendszeren át, ez „best effort”. **A „POST állapot” kikerült a tervből**, mert operációs rendszerből nem olvasható; helyette SMBIOS/DMI adatok és esemény-naplók kerülnek be.
+* ⬜ Laptop akkumulátor-elhasználódás.
+* 🟡 Kártyák/portok: felderítés (LPT, COM, SATA/SAS/NVMe, optikai NIC) és állapot-lekérdezés kész; ⬜ LPT/COM **loopback** teszt (külön hardveres csatlakozót igényel, opcionális), USB sebességmérés, hang/PCIe detektálás.
+* 🟡 LAN: kétoldali sebességmérés és port/tűzfal ellenőrzés kész; ⬜ késleltetés (min/átlag/jitter) és csomagvesztés mérés (UDP), optikai NIC külön profil.
 
-### C. Alaplap és bővítőkártyák (forrás: `motherboard/list.md`, `Cards/list.md`)
-* **Alaplap és szenzorok:**
-  * Chipset-lekérdezés, POST állapot és támogatott alaplapok azonosítása.
-  * FW/BIOS verzió és rendszerleltár kiírása.
-  * Tápfeszültségek (+12V, +5V, +3.3V), hőmérsékletek és ventilátor-fordulatszámok kiolvasása (Linux `lm-sensors`, Windows WMI, macOS SMC), laptopoknál akkumulátor-elhasználódás mérése.
-* **Alaplapi portok és bővítőkártyák:**
-  * Hálózati kártyák: réz alapú LAN és optikai hálózati kártyák kétoldali sebesség-, késleltetés- és csomagvesztés-mérése.
-  * Adatátviteli portok és vezérlőkártyák: SATA, SAS, M.2, USB sebességmérés; LPT és COM portok állapot- és loopback tesztje; egyéb bővítőkártyák (pl. hang, PCIe) detektálása.
+### D. Boot menü, Live rendszerek, önfrissítés
+* 🟡 Boot-készítő: Memtest86+ letöltése, `EFI/BOOT/BOOTX64.EFI` (UEFI), `grub.cfg` elkészül. A **Legacy BIOS** boothoz a GRUB-ot külön kell telepíteni.
+* ⬜ **Hibrid menü:** többrendszeres menünél a `BOOTX64.EFI` egy GRUB EFI kép legyen, amely a Memtestet és a többi rendszert töltheti be (a mostani „közvetlenül Memtest” csak egyetlen eszköznél jó). Secure Boot működését külön ellenőrizni kell.
+* ⬜ Választható tartalom: Linux Live disztribúciók, **FreeDOS**, Unix alapú eszközök, saját minimál tesztrendszer (távlati cél).
+* ⬜ **Windows/WinXP/WinPE:** a program nem terjeszti. A felhasználó megadja a saját ISO/WIM fájlt, a program csak beilleszti a menübe. Windows PE-hez az ingyenes Windows ADK használható.
+* ⬜ Minden környezet mellé a friss `a_t_i` futtatható elhelyezése.
+* ⬜ **Önfrissítő:** GitHub Releases ellenőrzés, letöltés, **SHA-256 ellenőrzés**, csere. Windowson futó exe-t nem lehet felülírni, ezért átnevezés + újraindítás kell. Frissítés csak a felhasználó jóváhagyásával. Ehhez a CI-nak **Release-t** kell publikálnia (ma csak Artifact van, az bejelentkezés nélkül nem tölthető le).
 
-### D. Boot menü, Live rendszerek és önfrissítés (forrás: `boot/README.md`, `Live/list.md`, `git/README.md`)
-* **Boot menü és Live rendszerek:**
-  * Hibrid bootolható pendrive készítése (UEFI `BOOTX64.EFI` + Legacy BIOS `GRUB2`).
-  * Választható rendszerek a menüben: többféle Linux Live disztribúció, WinXP (régi gépekhez optimalizált és normál verzió), Win7 / Win10 PE környezet, DOS (FreeDOS), Unix alapú eszközök, valamint távlati célként egy saját fejlesztésű minimalista tesztrendszer.
-  * Minden Live környezet mellé a legfrissebb `a_t_i` futtatható állomány automatikus elhelyezése.
-* **Automatizált GitHub frissítéskezelő:**
-  * A GitHub kiadások (Releases / Artifacts) automatikus ellenőrzése, a frissített fájlok letöltése, hash-ellenőrzése és az automatizációs komponensek frissítése.
+## 4. Biztonsági szabályok destruktív műveletekhez
 
----
+1. Alapértelmezett: csak fájlalapú vagy csak olvasó teszt.
+2. Nyers írás előtt: a program kiírja a cél modelljét, méretét, csatolási pontjait, és a felhasználónak be kell gépelnie az eszköz nevét.
+3. A rendszerlemezt és minden csatolt (mounted) kötetet visszautasítja.
+4. A teszt írás nem indulhat, ha a S.M.A.R.T. állapot kritikus; ilyenkor adatmentési figyelmeztetés jelenik meg.
+5. Minden ilyen művelet megszakítható, és a riportba bekerül, mit írt.
 
-## 4. Lépésről lépésre megvalósítási sorrend (ismétlésmentes elv alapján)
+## 5. Kiadási terv
 
-1. **1. Lépés – Mapparendezés és dokumentáció-tisztítás**
-   * A régi 2009-es optikai anyagok áthelyezése az `_old/optical_2009/` mappába, a `terv.md` rögzítése a gyökérben, majd a feleslegessé vált tervezési mappák törlése.
-2. **2. Lépés – Közös belső alapréteg (`core`) kialakítása a Rust kódban**
-   * A `tests/drives/optical/src/` alatt (helyben maradva) a közös, egyszer megírandó modulok leválasztása: egységes tesztinterfész, jogosultság- és parancsfuttató (`sys_exec`), közös szenzorolvasó, MD/JSON/TXT riportmotor és újrafelhasználható UI grafikon.
-3. **3. Lépés – Háttértár és alaplapi szenzorok mélyítése**
-   * A meglévő meghajtó- és alaplap-lekérdezések összekötése a S.M.A.R.T. adatokkal, a feszültség-/hőmérséklet-figyeléssel és az adatvédelmi zárolással.
-4. **4. Lépés – GPU, memória és port/kártya tesztek bővítése**
-   * A CPU/RAM profilok, a GPU/VRAM teszt, valamint a LAN/optikai hálózati és COM/LPT/USB/SATA tesztek beillesztése a kész alaprétegre.
-5. **5. Lépés – Közös letöltő és GitHub önfrissítő**
-   * A fájlletöltő és ellenőrző modul megírása, amelyet először az önfrissítő használ, majd a boot-készítő is újrahasznosít.
-6. **6. Lépés – Hibrid Boot menü és Live rendszerek integrálása**
-   * A több rendszeres boot menü (Linuxok, WinXP régi/normál, Win7/10, DOS, Unix, Memtest86+) és a saját `a_t_i` bináris pendrive-ra építése.
+| Kiadás | Tartalom |
+|---|---|
+| **v0.9.0** | Mapparendezés (`_old/`), modulokra bontás, `base` alaprétegű szerkezet, modulonkénti egységtesztek |
+| **v0.10.0** | Közös tesztinterfész (`DiagTest`), szenzorréteg, S.M.A.R.T./NVMe, riport-fejléc (rendszerleltár, tesztösszegzés), biztonsági szabályok (4. szakasz), induló-hibanapló |
+| **v0.11.0** | RAM/CPU profilok, GPU/VRAM teszt, túlmelegedés-védelem, LAN késleltetés/csomagvesztés, USB/LPT/COM bővítések |
+| **v0.12.0** | Natív letöltő (HTTP, ellenőrzőösszeg), GitHub Release a CI-ból, önfrissítő |
+| **v0.13.0** | Hibrid boot menü és Live rendszerek (saját ISO/WIM támogatás) |
+| **v1.0.0** | Stabil kiadás: teljes dokumentáció, tesztelés valódi hardveren minden platformon |
+
+Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a GitHub is így kezeli.
+
+## 6. Lépésenkénti megvalósítás
+
+1. ✅ **Mapparendezés és dokumentáció-tisztítás** (v0.9.0). A 2009-es anyagok az `_old/optical_2009/` alatt vannak, a tervezési `.md` fájlok ebbe a dokumentumba olvadtak.
+2. ✅ **Közös alapréteg és modulbontás** (v0.9.0). A `base` réteg és a tesztmodulok szét vannak választva. Még hátra van: a grafikonrajzoló (`app.rs`-ben) külön UI-modulba emelése és az egységes tesztinterfész (`DiagTest` trait: név, előfeltétel, futtatás, eredmény) a v0.10.0-ban.
+3. ⬜ **Háttértár és alaplapi szenzorok mélyítése** (v0.10.0). Szenzorréteg, S.M.A.R.T./NVMe, biztonsági szabályok, riport-fejléc. Új: induláskor történő hibák (pl. hiányzó kijelző) kerüljenek `a_t_i_error.log` fájlba is, mert fájlkezelőből indítva a konzolüzenet elvész. (A betöltő szintű hiba, mint a `GLIBC_… not found`, programból nem kezelhető; ezt a CI Ubuntu 22.04 alapja előzi meg.)
+4. ⬜ **GPU, memória, port/kártya tesztek bővítése** (v0.11.0).
+5. ⬜ **Közös letöltő és GitHub önfrissítő** (v0.12.0). Natív HTTP-kliens (nem `curl`/`unzip`/PowerShell hívás), mert Live környezetben ezek hiányozhatnak. A boot-készítő ugyanezt használja.
+6. ⬜ **Hibrid boot menü és Live rendszerek** (v0.13.0).
+
+## 7. CI és kiadás
+
+* A Linux build **Ubuntu 22.04** alapú (régi glibc), hogy Mint/Ubuntu 22.04+ rendszeren is fusson. Az image megszűnése (2027. április) előtt át kell térni `ubuntu-24.04`-re, vagy statikus (`musl`) fordításra.
+* A `build.yml` artifact-neveiben a verziószám most kézzel van beírva; a `Cargo.toml` verziójával együtt kell léptetni (v0.9.0-nál `a_t_i-v0.9.0-…`), vagy automatizálni.
+* ⬜ Tag-re induló Release job: bináris + `SHA256SUMS` fájl.
+* Minden modul tesztjei futnak a CI-ban (`cargo test`).
+
+## 8. Ismert eltérések és tisztázandók
+
+* A régi lemezeken a hash-fájlok neve `CD_Ellenozes.md5` / `DVD_Ellenozes.md5` (régi írásmód), az alkalmazás `CD_Ellenorzes.md5` / `DVD_Ellenorzes.md5` néven állítja elő. A két névváltozat szándékosan külön marad (a 2009-es lemezek ne módosuljanak).
+* A generált teszt-image „nyers adatkép”, nem érvényes ISO9660; adatlemezként kiírva olvasási tesztre alkalmas, bootolni nem lehet vele.
