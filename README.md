@@ -69,52 +69,54 @@ A repó az alábbi fő területekre tagolódik (a részletes tervek a megfelelő
 
 # All Tests Informatical Pieces
 
-**Jelenlegi verzió:** `v0.3.0`
+**Jelenlegi verzió:** `v0.4.0`
 
-Átfogó, hardveres diagnosztikai és tesztelő csomag számítógépes alkatrészek állapotfelméréséhez, többplatformos (Windows és Linux) támogatással, külső segédprogramok nélkül.
+Átfogó, hardveres diagnosztikai és tesztelő csomag számítógépes alkatrészek állapotfelméréséhez, natív grafikus felülettel (GUI), többplatformos (Windows, Linux és régi/új macOS) támogatással.
 
 ---
 
 ## Verziótörténet és beépített funkciók (Changelog)
 
-### `v0.3.0` (Jelenlegi kiadás)
-* **Többplatformos (Cross-Platform) fordítás:** A program mostantól párhuzamosan fordul **Windows (`.exe`)** és **Linux (Debian / Ubuntu / Linux Mint x86_64 bináris)** rendszerekre a GitHub Actions segítségével.
-* **LAN Hálózati Sebességmérő és Port/Tűzfal Diagnosztika (Kétoldali Kliens/Szerver):**
-  * Automatikus hálózati felderítés (UDP Broadcast) a helyi hálózaton futó másik `All Tests` példány megtalálásához.
-  * Kétirányú (oda-vissza) sávszélesség- és késleltetésmérés két gép között.
-  * Port- és protokoll-ellenőrzés (`SSH:22`, `HTTP:80`, `HTTPS:443`, `SMB:445`, `RDP:3389`, valamint egyedi portok) tűzfal- és átjáró-blokkolás detektálásával.
-* **USB Port és Eszköz Sebességmérő:** Külső meghajtók és USB portok írási/olvasási átviteli sebességének mérése.
-* **Bootolható Pendrive / HDD / SSD Készítő ("Rufus-szerű" eszköz):**
-  * Célmeghajtó kiválasztása és előkészítése bootolható GRUB/Syslinux alapú boot menüvel (`boot/grub/grub.cfg`).
-  * Automatikus **Memtest86+** letöltés és integrálás a boot menübe (bővíthető struktúrával további Live/diagnosztikai eszközökhöz).
+### `v0.4.0` (Jelenlegi kiadás)
+* **Natív Grafikus Felület (GUI – `eframe` / `egui`):**
+  * Ablakos, gombokkal, fülekkel és élő sebességgrafikonnal ellátott diagnosztikai felület.
+  * **Alapértelmezett Dark Skin (Sötét téma)**, gombnyomással váltható világos mód (Light Mode).
+  * Háttérszálon (non-blocking) futó tesztek, így a felület mérés közben is reszponzív marad.
+* **RAM és CPU Terheléses Stabilitási Teszt (Új modul):**
+  * **RAM Minta-teszt:** Saját memóriablokk-allokáció és bit-szintű visszaellenőrzés (`0x00`, `0xFF`, `0xAA`, `0x55` és futó bitmintázatokkal) a memóriahibák kiszűrésére.
+  * **CPU / FPU Többmagos Terhelés:** Összes elérhető processzorszál egyidejű terhelése lebegőpontos (FPU) és egészszámos (ALU) műveletekkel, valós idejű művelet/mp (MOPS) méréssel.
+* **macOS Támogatás (Régi és Új Mac gépekre is):**
+  * A GitHub Actions mostantól automatikusan fordít **macOS Intel (`x86_64-apple-darwin` – régebbi Mac gépekhez)** és **macOS Apple Silicon (`aarch64-apple-darwin` – M1/M2/M3/M4)** binárisokat is.
+
+### `v0.3.0`
+* **Többplatformos (Cross-Platform) fordítás:** Párhuzamos fordítás Windows (`.exe`) és Linux (Debian / Ubuntu / Linux Mint `x86_64`) rendszerekre.
+* **LAN Hálózati Sebességmérő (Kétoldali Kliens/Szerver) & Port/Tűzfal Diagnosztika:** Automatikus UDP Broadcast felderítés, oda-vissza sebességmérés, valamint `SSH`, `HTTP`, `HTTPS`, `SMB`, `RDP` portok tűzfal- és átjáró-ellenőrzése.
+* **USB Port és Eszköz Sebességmérő:** Külső meghajtók és USB portok írási/olvasási sebességének és generációjának (USB 2.0 / 3.0 / 3.1+) mérése.
+* **Bootolható Pendrive / HDD / SSD Készítő ("Rufus-szerű" eszköz):** Automatikus **Memtest86+** letöltés és bővíthető GRUB boot menü (`boot/grub/grub.cfg`) létrehozása.
 
 ### `v0.2.0`
-* **Optikai Meghajtó Firmware és Cache diagnosztika:** Gyártó, modell, Firmware verzió lekérdezése, valamint belső olvasási puffer (RAM cache) méret- és sebességbecslés.
-* **HDD / SSD / Flash Kártya tesztelő:** Szekvenciális nyers szektorolvasás, véletlenszerű elérési idő (Seek) mérés, valamint valós fizikai írási (cache-flush) és visszaolvasási sebességmérés.
-* **Alaplap, BIOS, CPU, RAM és Szenzor lekérdező:** Hardverazonosítók, memóriamodulok kiosztása és ACPI hőmérséklet-szenzorok kiolvasása.
+* **Optikai Meghajtó Firmware és Cache diagnosztika:** Gyártó, modell, Firmware verzió lekérdezése és belső olvasási puffer (RAM cache) méret- és sebességbecslés.
+* **HDD / SSD / Flash Kártya tesztelő:** Szekvenciális nyers szektorolvasás, véletlenszerű elérési idő (Seek) és cache-flush írási sebességmérés.
+* **Alaplap, BIOS, CPU, RAM és Szenzor lekérdező:** Hardverazonosítók és ACPI/rendszer szenzorok kiolvasása.
 
 ### `v0.1.0`
-* **Optikai Meghajtó Alapmodul:** Túlírt teszt-image generátor (CD / DVD / Blu-Ray) + `.md5` fájl készítés.
-* **Beépített Lemezíró:** Külső program nélküli ISO kiírás.
-* **Teljes Olvasási Sebesség és Integritás Teszt:** Valós idejű sebességgörbe ("EKG" ingadozás-detektálással) és bitpontos MD5 ellenőrzés.
-* **Speciális Boot-szekció Elemző:** `0–19.` szektorok (MBR / ISO9660 / El Torito Boot Record) közvetlen olvasása és ellenőrzése.
+* **Optikai Meghajtó Alapmodul:** Túlírt teszt-image generátor (CD / DVD / Blu-Ray) + `.md5` fájl készítés, beépített lemezíró, teljes olvasási sebesség-görbe ("EKG" ingadozás-detektálással), MD5 ellenőrzés és `0–19.` szektoros Boot-szekció elemző.
 
 ---
 
 ## Tervezett fejlesztések (Roadmap – Későbbi megvalósításra felírva)
 
-1. **RAM és CPU terheléses / stabilitási teszt:** Saját fejlesztésű memóriablokk-ellenőrző algoritmusok (írás-olvasás mintázatokkal) és többmagos CPU/FPU terheléses stabilitási teszt.
-2. **macOS támogatás (Régi és új gépekre is):** Külön macOS verziók fordítása, beleértve a régebbi Intel-alapú (és akár PowerPC / korai 64-bites) Mac gépeken is natívan futó kiadásokat.
-3. **Natív Grafikus Felület (GUI):** Platformfüggetlen vagy rendszer-natív ablakos felület kialakítása a konzolos menü mellé/helyett.
-4. **Boot Menü bővítése:** További Live rendszerek (Linux, Windows PE, DOS) és hardvertesztek integrálása a bootolható pendrive menüjébe.
-5. **Bővítőkártyák és Alaplapi Portok mélytesztje:** LPT, COM, SATA/SAS/M.2 és optikai hálózati kártyák célzott tesztjei.
+1. **Boot Menü bővítése:** További Live rendszerek (Linux, Windows PE, DOS) és hardvertesztek közvetlen integrálása a bootolható pendrive menüjébe.
+2. **Bővítőkártyák és Alaplapi Portok mélytesztje:** LPT, COM, SATA/SAS/M.2 és optikai hálózati kártyák célzott diagnosztikája.
+3. **Konzolos (CLI) mód kapcsoló (`--cli`):** A grafikus felület mellett parancssori mód támogatása minimális/szerver környezetekhez.
+4. **Részletes tesztriport exportálás:** Mérési eredmények és grafikonok mentése `.txt` / `.json` jegyzőkönyvbe használt alkatrészek értékesítéséhez.
 
 ---
 
 ## Projekt felépítése és GitHub Automata Fordítás
 
-* `.github/workflows/build.yml` – Automatikus fordítás **Windows (`optical_tester.exe`)** és **Linux (`optical_tester-linux-x64`)** platformokra.
-* `tests/drives/optical/Cargo.toml` – Rust projekt konfiguráció.
-* `tests/drives/optical/src/main.rs` – Teljes többplatformos forráskód.
+* `.github/workflows/build.yml` – Automatikus fordítás **Windows (`x64`)**, **Linux (`Debian/Ubuntu/Mint x64`)**, **macOS Intel (`x86_64`)** és **macOS Apple Silicon (`aarch64`)** platformokra.
+* `tests/drives/optical/Cargo.toml` – Rust projekt konfiguráció (`eframe`, `egui`, `md5`).
+* `tests/drives/optical/src/main.rs` – Teljes grafikus (GUI) és hardverdiagnosztikai forráskód.
 
 
