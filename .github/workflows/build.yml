@@ -41,6 +41,10 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Run unit tests
+        working-directory: tests/drives/optical
+        run: cargo test
+
       - name: Build Linux Binary (a_t_i)
         working-directory: tests/drives/optical
         run: cargo build --release
