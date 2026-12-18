@@ -66,22 +66,14 @@
 
 ```text
 A_T_I/
-├── README.md                          <-- Fő dokumentáció
-├── .gitignore
-├── .github/workflows/build.yml        <-- Automata többplatformos fordítás (Win/Linux/macOS)
-├── drive/                             <-- Háttértár tesztek (koncepció: list.md)
-│   └── optical/                       <-- Optikai teszt-image-ek (CdRomTeszt.zip, DVDRomTeszt.zip), leírás, képek
-├── boot/README.md                     <-- Boot menü terve
-├── Live/list.md                       <-- Live rendszerek listája (terv)
-├── motherboard/list.md                <-- Alaplap és port tesztek terve
-├── priority_test/list.md              <-- RAM / CPU / GPU tesztek terve
-├── Cards/list.md                      <-- Bővítőkártyák terve
-├── git/README.md                      <-- GitHub frissítéskezelő terve
-└── tests/drives/optical/              <-- A teljes Rust program (GUI + CLI)
-    ├── Cargo.toml                     <-- Csomagnév: a_t_i
-    ├── Cargo.lock
-    └── src/main.rs
+├── README.md, terv.md, .gitignore
+├── .github/workflows/build.yml        <-- Automata többplatformos fordítás
+├── _old/optical_2009/                 <-- 2009-es optikai anyagok (leírás, teszt-image-ek, képek)
+└── tests/drives/optical/              <-- A Rust program (GUI + CLI)
+    └── src/ (main, app, cli, optical, storage, cpu_ram, sysinfo, cards, lan, boot, base/)
 ```
+
+A részletes terv és a kiadási ütemezés a [`terv.md`](terv.md) fájlban van.
 
 ## Fejlesztés
 
