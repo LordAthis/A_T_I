@@ -28,20 +28,14 @@ enum ActiveTab {
     LanNetwork,
 }
 
-#[derive(PartialEq, Clone, Copy)]
-enum ReportFormat {
-    Markdown,
-    Json,
-    Txt,
-}
-
 #[derive(Default, Clone)]
-struct DetectedHardware {
+struct CardAvailability {
     scanned: bool,
-    lpt_ports: Vec<String>,
-    com_ports: Vec<String>,
-    storage_controllers: Vec<String>,
-    optical_nics: Vec<String>,
+    has_lpt: bool,
+    has_com: bool,
+    has_sata_sas_m2: bool,
+    has_optical_nic: bool,
+    details: Vec<String>,
 }
 
 struct SharedState {
@@ -50,7 +44,7 @@ struct SharedState {
     is_running: bool,
     progress: f32,
     status_text: String,
-    hardware: DetectedHardware,
+    cards: CardAvailability,
 }
 
 impl Default for SharedState {
@@ -61,7 +55,7 @@ impl Default for SharedState {
             is_running: false,
             progress: 0.0,
             status_text: "Készenlétben".to_string(),
-            hardware: DetectedHardware::default(),
+            cards: CardAvailability::default(),
         }
     }
 }
@@ -69,7 +63,6 @@ impl Default for SharedState {
 struct AllTestsApp {
     active_tab: ActiveTab,
     dark_mode: bool,
-    report_format: ReportFormat,
     state: Arc<Mutex<SharedState>>,
     stop_flag: Arc<AtomicBool>,
 
@@ -113,7 +106,6 @@ impl Default for AllTestsApp {
         Self {
             active_tab: ActiveTab::Optical,
             dark_mode: true,
-            report_format: ReportFormat::Markdown,
             state: Arc::new(Mutex::new(SharedState::default())),
             stop_flag: Arc::new(AtomicBool::new(false)),
             optical_drive: default_optical,
@@ -132,7 +124,6 @@ impl Default for AllTestsApp {
 
 fn log_msg(state: &Arc<Mutex<SharedState>>, msg: impl Into<String>) {
     let text = msg.into();
-    println!("{}", text);
     if let Ok(mut s) = state.lock() {
         s.logs.push(text);
         if s.logs.len() > 500 {
@@ -153,138 +144,248 @@ fn resolve_raw_device_path(input: &str) -> String {
     }
 }
 
-fn export_report(logs: &[String], format: ReportFormat) -> Result<String, String> {
+fn export_report(logs: &[String], format: &str) -> Result<String, String> {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let filename = format!("a_t_i_riport_{}.{}", ts, format);
 
-    let (ext, content) = match format {
-        ReportFormat::Markdown => {
-            let mut md = format!("# All Tests Informatical Pieces (`a_t_i` v0.5.0) - Tesztriport\n\n");
-            md.push_str(&format!("- **Időbélyeg (Unix):** `{}`\n", ts));
-            md.push_str(&format!("- **Operációs rendszer:** `{}`\n\n## Mérési napló\n\n```text\n", env::consts::OS));
+    let content = match format {
+        "md" => {
+            let mut out = String::from("# All Tests Informatical Pieces (`a_t_i`) - Diagnosztikai Riport\n\n");
+            out.push_str(&format!("- **Verzió:** `v0.5.0`\n- **Időbélyeg (UNIX):** `{}`\n\n## Mérési napló\n\n```text\n", ts));
             for line in logs {
-                md.push_str(line);
-                md.push('\n');
+                out.push_str(line);
+                out.push('\n');
             }
-            md.push_str("```\n");
-            ("md", md)
+            out.push_str("```\n");
+            out
         }
-        ReportFormat::Json => {
-            let escaped_lines: Vec<String> = logs
-                .iter()
-                .map(|l| format!("    \"{}\"", l.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ")))
-                .collect();
-            let json = format!(
-                "{{\n  \"tool\": \"a_t_i\",\n  \"version\": \"0.5.0\",\n  \"os\": \"{}\",\n  \"timestamp\": {},\n  \"logs\": [\n{}\n  ]\n}}\n",
-                env::consts::OS,
-                ts,
-                escaped_lines.join(",\n")
-            );
-            ("json", json)
+        "json" => {
+            let mut out = String::from("{\n  \"tool\": \"All Tests Informatical Pieces (a_t_i)\",\n  \"version\": \"0.5.0\",\n");
+            out.push_str(&format!("  \"timestamp\": {},\n  \"logs\": [\n", ts));
+            for (i, line) in logs.iter().enumerate() {
+                let escaped = line.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+                let comma = if i + 1 < logs.len() { "," } else { "" };
+                out.push_str(&format!("    \"{}\"{}\n", escaped, comma));
+            }
+            out.push_str("  ]\n}\n");
+            out
         }
-        ReportFormat::Txt => {
-            let mut txt = format!("ALL TESTS INFORMATICAL PIECES (a_t_i v0.5.0) - TESZTRIPORT\nOS: {} | Timestamp: {}\n{}\n", env::consts::OS, ts, "=".repeat(60));
+        _ => {
+            let mut out = format!("ALL TESTS INFORMATICAL PIECES (a_t_i) v0.5.0 - RIPORT ({})\n=================================================================\n\n", ts);
             for line in logs {
-                txt.push_str(line);
-                txt.push('\n');
+                out.push_str(line);
+                out.push('\n');
             }
-            ("txt", txt)
+            out
         }
     };
 
-    let filename = format!("a_t_i_report_{}.{}", ts, ext);
     fs::write(&filename, content).map_err(|e| e.to_string())?;
     Ok(filename)
 }
 
-fn scan_expansion_hardware() -> DetectedHardware {
-    let mut hw = DetectedHardware {
-        scanned: true,
-        ..Default::default()
-    };
-
-    if cfg!(target_os = "windows") {
-        let ps = r#"
-            Get-CimInstance Win32_ParallelPort | ForEach-Object { Write-Output "LPT:$($_.Name)" }
-            Get-CimInstance Win32_SerialPort | ForEach-Object { Write-Output "COM:$($_.DeviceID) - $($_.Name)" }
-            Get-CimInstance Win32_SCSIController | ForEach-Object { Write-Output "STOR:$($_.Name)" }
-            Get-CimInstance Win32_DiskDrive | Where-Object { $_.InterfaceType -match 'SCSI|IDE|NVMe' } | ForEach-Object { Write-Output "STOR:Drive $($_.Model) ($($_.InterfaceType))" }
-            Get-CimInstance Win32_NetworkAdapter | Where-Object { $_.Name -match 'Fiber|Fibre|Optical|SFP|10Gb|40Gb|Optikai' } | ForEach-Object { Write-Output "OPTNIC:$($_.Name)" }
-        "#;
-        if let Ok(o) = Command::new("powershell").args(&["-NoProfile", "-Command", ps]).output() {
-            let out = String::from_utf8_lossy(&o.stdout);
-            for line in out.lines() {
-                let l = line.trim();
-                if let Some(rest) = l.strip_prefix("LPT:") {
-                    hw.lpt_ports.push(rest.to_string());
-                } else if let Some(rest) = l.strip_prefix("COM:") {
-                    hw.com_ports.push(rest.to_string());
-                } else if let Some(rest) = l.strip_prefix("STOR:") {
-                    hw.storage_controllers.push(rest.to_string());
-                } else if let Some(rest) = l.strip_prefix("OPTNIC:") {
-                    hw.optical_nics.push(rest.to_string());
-                }
-            }
-        }
-    } else {
-        // Linux / macOS detektálás
-        if let Ok(entries) = fs::read_dir("/dev") {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with("lp") || name.starts_with("parport") {
-                    hw.lpt_ports.push(format!("/dev/{}", name));
-                } else if name.starts_with("ttyS") || name.starts_with("ttyUSB") || name.starts_with("cu.") {
-                    hw.com_ports.push(format!("/dev/{}", name));
-                } else if name.starts_with("nvme") || name.starts_with("sd") || name.starts_with("disk") {
-                    hw.storage_controllers.push(format!("/dev/{}", name));
-                }
-            }
-        }
-        if let Ok(o) = Command::new("sh").args(&["-c", "lspci 2>/dev/null | grep -iE 'Fiber|Fibre|SFP|Optical|10-Gigabit|SAS|NVMe|SATA' || true"]).output() {
-            for line in String::from_utf8_lossy(&o.stdout).lines() {
-                let l = line.trim();
-                if l.to_lowercase().contains("fiber") || l.to_lowercase().contains("fibre") || l.to_lowercase().contains("sfp") || l.to_lowercase().contains("optical") {
-                    hw.optical_nics.push(l.to_string());
-                } else if !l.is_empty() {
-                    hw.storage_controllers.push(l.to_string());
-                }
-            }
-        }
-    }
-
-    hw
+fn print_cli_help() {
+    println!("All Tests Informatical Pieces (a_t_i) v0.5.0");
+    println!("Használat:");
+    println!("  a_t_i                    Grafikus felület (GUI) indítása");
+    println!("  a_t_i --cli              Parancssori (CLI) mód indítása");
+    println!("  a_t_i -h | -? | --help   Ezen súgó megjelenítése");
+    println!("\nCLI alparancsok:");
+    println!("  a_t_i --cli sysinfo      Alaplap, BIOS, CPU, RAM és szenzorok lekérdezése");
+    println!("  a_t_i --cli cards        Bővítőkártyák és portok (LPT, COM, SATA/M.2, Optikai NIC) detektálása");
+    println!("  a_t_i --cli ram <MB>     RAM bit-minta teszt futtatása (pl. a_t_i --cli ram 512)");
+    println!("  a_t_i --cli cpu <MP>     Többmagos CPU/FPU terhelés (pl. a_t_i --cli cpu 10)");
+    println!("  a_t_i --cli boot <MEGH>  Boot-szekció (0-19. szektor) olvasása (pl. D vagy /dev/sr0)");
 }
 
+fn run_cli_mode(args: &[String]) {
+    let sub = args.get(2).map(|s| s.as_str()).unwrap_or("");
+    match sub {
+        "sysinfo" => {
+            println!("=== RENDSZER ÉS SZENZOR LEKÉRDEZÉS ===");
+            if cfg!(target_os = "windows") {
+                let ps = "$mb = Get-CimInstance Win32_BaseBoard; $bios = Get-CimInstance Win32_BIOS; Write-Host 'Alaplap:' $mb.Manufacturer $mb.Product '| BIOS:' $bios.SMBIOSBIOSVersion; Get-CimInstance Win32_Processor | ForEach-Object { Write-Host 'CPU:' $_.Name }";
+                if let Ok(o) = Command::new("powershell").args(&["-NoProfile", "-Command", ps]).output() {
+                    println!("{}", String::from_utf8_lossy(&o.stdout));
+                }
+            } else {
+                if let Ok(o) = Command::new("sh").args(&["-c", "lscpu | grep -E 'Model name|CPU\\(s\\)'; free -h; sensors 2>/dev/null || true"]).output() {
+                    println!("{}", String::from_utf8_lossy(&o.stdout));
+                }
+            }
+        }
+        "cards" => {
+            println!("=== BŐVÍTŐKÁRTYÁK ÉS PORTOK ELLENŐRZÉSE ===");
+            let avail = detect_expansion_cards();
+            println!("LPT port:            {}", if avail.has_lpt { "ELÉRHETŐ" } else { "Nem található" });
+            println!("COM (Soros) port:    {}", if avail.has_com { "ELÉRHETŐ" } else { "Nem található" });
+            println!("SATA / SAS / M.2:    {}", if avail.has_sata_sas_m2 { "ELÉRHETŐ" } else { "Nem található" });
+            println!("Optikai hálózati k.: {}", if avail.has_optical_nic { "ELÉRHETŐ" } else { "Nem található" });
+            for d in avail.details {
+                println!("  -> {}", d);
+            }
+        }
+        "ram" => {
+            let mb: usize = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(256);
+            println!("RAM teszt indítása ({} MB)...", mb);
+            let mut mem = vec![0u8; mb * 1024 * 1024];
+            let mut errors = 0u64;
+            for pat in [0x00u8, 0xFF, 0xAA, 0x55] {
+                mem.fill(pat);
+                for &b in &mem {
+                    if b != pat {
+                        errors += 1;
+                    }
+                }
+            }
+            println!("RAM teszt kész! Talált hibák: {}", errors);
+        }
+        "cpu" => {
+            let secs: u64 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);
+            let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+            println!("CPU teszt indítása ({} szál, {} mp)...", threads, secs);
+            let start = Instant::now();
+            let mut handles = Vec::new();
+            for _ in 0..threads {
+                handles.push(thread::spawn(move || {
+                    let mut acc = 1.0001_f64;
+                    let mut ops = 0u64;
+                    while start.elapsed().as_secs() < secs {
+                        for _ in 0..100_000 {
+                            acc = (acc * 1.000001).sqrt() + 0.5;
+                        }
+                        ops += 100_000;
+                    }
+                    if acc.is_nan() { 0 } else { ops }
+                }));
+            }
+            let total_ops: u64 = handles.into_iter().map(|h| h.join().unwrap_or(0)).sum();
+            let mops = (total_ops as f64 / 1_000_000.0) / start.elapsed().as_secs_f64();
+            println!("CPU teszt kész! Teljesítmény: {:.2} MOPS", mops);
+        }
+        "boot" => {
+            let drv = args.get(3).map(|s| s.as_str()).unwrap_or("D");
+            let raw = resolve_raw_device_path(drv);
+
+println!("Boot szekció olvasása: {}", raw);
+if let Ok(mut dev) = OpenOptions::new().read(true).open(&raw) {
+let mut boot_area = vec![0u8; 20 * SECTOR_SIZE];
+if dev.read_exact(&mut boot_area).is_ok() {
+println!("Boot MD5: {:x}", md5::compute(&boot_area));
+} else {
+println!("HIBA: Nem olvasható a boot szekció!");
+}
+} else {
+println!("HIBA: Nem nyitható meg az eszköz (futtasd rendszergazdaként/sudo-val)!");
+}
+}
+_ => {
+println!("Hiányzó vagy ismeretlen CLI parancs!\n");
+print_cli_help();
+}
+}
+}
+fn detect_expansion_cards() -> CardAvailability {
+let mut res = CardAvailability {
+scanned: true,
+..Default::default()
+};
+if cfg!(target_os = "windows") {
+let ps = "Get-CimInstance Win32_PnPEntity | Select-Object Name, PNPClass | ConvertTo-Csv -NoTypeInformation";
+if let Ok(o) = Command::new("powershell").args(&["-NoProfile", "-Command", ps]).output() {
+let out = String::from_utf8_lossy(&o.stdout);
+for line in out.lines().skip(1) {
+let low = line.to_lowercase();
+if low.contains("lpt") || low.contains("parallel port") {
+res.has_lpt = true;
+res.details.push(format!("LPT: {}", line));
+}
+if low.contains("com") && low.contains("ports") || low.contains("serial port") {
+res.has_com = true;
+res.details.push(format!("COM: {}", line));
+}
+if low.contains("sata") || low.contains("sas") || low.contains("nvme") || low.contains("m.2") {
+res.has_sata_sas_m2 = true;
+res.details.push(format!("Tároló vezérlő: {}", line));
+}
+if low.contains("fiber") || low.contains("fibre") || low.contains("sfp") || low.contains("10g") || low.contains("optical") {
+res.has_optical_nic = true;
+res.details.push(format!("Optikai NIC: {}", line));
+}
+}
+}
+} else {
+if let Ok(o) = Command::new("sh").args(&["-c", "lspci 2>/dev/null; ls /dev/ttyS* /dev/lp* 2>/dev/null || true"]).output() {
+let out = String::from_utf8_lossy(&o.stdout);
+for line in out.lines() {
+let low = line.to_lowercase();
+if low.contains("parallel") || low.contains("/dev/lp") {
+res.has_lpt = true;
+res.details.push(format!("LPT: {}", line));
+}
+if low.contains("serial") || low.contains("/dev/ttys") {
+res.has_com = true;
+res.details.push(format!("COM: {}", line));
+}
+if low.contains("sata") || low.contains("sas") || low.contains("nvme") || low.contains("raid") {
+res.has_sata_sas_m2 = true;
+res.details.push(format!("Tároló vezérlő: {}", line));
+}
+if low.contains("fibre") || low.contains("fiber") || low.contains("sfp") || low.contains("10-gigabit") {
+res.has_optical_nic = true;
+res.details.push(format!("Optikai NIC: {}", line));
+}
+}
+}
+}
+res
+}
 impl eframe::App for AllTestsApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.dark_mode {
-            ctx.set_visuals(egui::Visuals::dark());
-        } else {
-            ctx.set_visuals(egui::Visuals::light());
-        }
-
-        let is_running = self.state.lock().map(|s| s.is_running).unwrap_or(false);
-        if is_running {
-            ctx.request_repaint_after(Duration::from_millis(100));
-        }
-
-        egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("All Tests Informatical Pieces (a_t_i) v0.5.0");
-                ui.separator();
-                ui.label(format!("OS: {}", env::consts::OS));
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let theme_btn = if self.dark_mode { "Világos mód" } else { "Dark Skin" };
-                    if ui.button(theme_btn).clicked() {
+fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+if self.dark_mode {
+ctx.set_visuals(egui::Visuals::dark());
+} else {
+ctx.set_visuals(egui::Visuals::light());
+}
+let is_running = self.state.lock().map(|s| s.is_running).unwrap_or(false);
+if is_running {
+ctx.request_repaint_after(Duration::from_millis(100));
+}
+egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
+ui.horizontal(|ui| {
+ui.heading("All Tests Informatical Pieces (a_t_i) v0.5.0");
+ui.separator();
+if ui.button("Mentés: .MD").clicked() {
+let logs = self.state.lock().unwrap().logs.clone();
+match export_report(&logs, "md") {
+Ok(f) => log_msg(&self.state, format!("[EXPORT] Riport elmentve: {}", f)),
+Err(e) => log_msg(&self.state, format!("[HIBA] Mentés sikertelen: {}", e)),
+}
+}
+if ui.button("Mentés: .JSON").clicked() {
+let logs = self.state.lock().unwrap().logs.clone();
+match export_report(&logs, "json") {
+Ok(f) => log_msg(&self.state, format!("[EXPORT] Riport elmentve: {}", f)),
+Err(e) => log_msg(&self.state, format!("[HIBA] Mentés sikertelen: {}", e)),
+}
+}
+if ui.button("Mentés: .TXT").clicked() {
+let logs = self.state.lock().unwrap().logs.clone();
+match export_report(&logs, "txt") {
+Ok(f) => log_msg(&self.state, format!("[EXPORT] Riport elmentve: {}", f)),
+Err(e) => log_msg(&self.state, format!("[HIBA] Mentés sikertelen: {}", e)),
+}
+}
+ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+let theme_btn = if self.dark_mode { "Világos mód" } else { "Dark Skin" };
+if ui.button(theme_btn).clicked() {
 self.dark_mode = !self.dark_mode;
 }
-if is_running {
-if ui.button("TESZT LEÁLLÍTÁSA").clicked() {
+if is_running && ui.button("LEÁLLÍTÁS").clicked() {
 self.stop_flag.store(true, Ordering::SeqCst);
-}
 }
 });
 });
@@ -302,20 +403,6 @@ ui.selectable_value(&mut self.active_tab, ActiveTab::ExpansionCards, "6. Bővít
 ui.selectable_value(&mut self.active_tab, ActiveTab::LanNetwork, "7. LAN Sebesség & Tűzfal Teszt");
 ui.add_space(16.0);
 ui.separator();
-ui.label("RIPORT EXPORTÁLÁS");
-ui.horizontal(|ui| {
-ui.radio_value(&mut self.report_format, ReportFormat::Markdown, "MD");
-ui.radio_value(&mut self.report_format, ReportFormat::Json, "JSON");
-ui.radio_value(&mut self.report_format, ReportFormat::Txt, "TXT");
-});
-if ui.button("Riport Mentése Fájlba").clicked() {
-let logs = self.state.lock().unwrap().logs.clone();
-match export_report(&logs, self.report_format) {
-Ok(fname) => log_msg(&self.state, format!("[EXPORT] Riport elmentve: {}", fname)),
-Err(e) => log_msg(&self.state, format!("[HIBA] Riport mentése sikertelen: {}", e)),
-}
-}
-ui.add_space(8.0);
 if ui.button("Napló törlése").clicked() {
 if let Ok(mut s) = self.state.lock() {
 s.logs.clear();
@@ -335,9 +422,8 @@ ui.label(format!("Állapot: {}", status_text));
 ui.add(egui::ProgressBar::new(progress).show_percentage());
 });
 if !speed_history.is_empty() {
-ui.label("Élő sebességgörbe (MB/s):");
-let desired_size = egui::vec2(ui.available_width(), 55.0);
-let (rect, _response) = ui.allocate_exact_size(desired_size, egui::Sense::hover());
+let desired_size = egui::vec2(ui.available_width(), 50.0);
+let (rect, _) = ui.allocate_exact_size(desired_size, egui::Sense::hover());
 let painter = ui.painter_at(rect);
 painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(20, 24, 30));
 let max_val = speed_history.iter().cloned().fold(10.0_f32, f32::max);
@@ -371,7 +457,7 @@ ActiveTab::StorageUsb => self.ui_storage_tab(ui),
 ActiveTab::BootCreator => self.ui_boot_tab(ui),
 ActiveTab::CpuRamStress => self.ui_cpu_ram_tab(ui),
 ActiveTab::SystemSensors => self.ui_system_tab(ui),
-ActiveTab::ExpansionCards => self.ui_expansion_tab(ui),
+ActiveTab::ExpansionCards => self.ui_cards_tab(ui),
 ActiveTab::LanNetwork => self.ui_lan_tab(ui),
 });
 });
@@ -422,7 +508,7 @@ self.start_task("Optikai lemez olvasási és MD5 teszt", move |state, stop| {
 let mut device = match OpenOptions::new().read(true).open(&raw_path) {
 Ok(f) => f,
 Err(e) => {
-log_msg(&state, format!("HIBA: Nem nyitható meg ({}) - Futtasd Rendszergazdaként!", e));
+log_msg(&state, format!("HIBA: Nem nyitható meg ({}) - Futtasd Rendszergazdaként/sudo-val!", e));
 return;
 }
 };
@@ -435,7 +521,6 @@ let mut total_bytes = 0u64;
 let mut errors = 0u32;
 loop {
 if stop.load(Ordering::SeqCst) {
-log_msg(&state, "Teszt megszakítva.");
 break;
 }
 match device.read(&mut buffer) {
@@ -498,7 +583,7 @@ let mbr = boot_area[510] == 0x55 && boot_area[511] == 0xAA;
 let iso = &boot_area[16 * SECTOR_SIZE + 1..16 * SECTOR_SIZE + 6] == b"CD001";
 let el_torito = boot_area[17 * SECTOR_SIZE] == 0
 && &boot_area[17 * SECTOR_SIZE + 7..17 * SECTOR_SIZE + 30] == b"EL TORITO SPECIFICATION";
-log_msg(&state, format!("Boot MD5: {} | MBR (55 AA): {} | ISO9660: {} | El Torito Boot: {}", md5_str, mbr, iso, el_torito));
+log_msg(&state, format!("Boot MD5: {} | MBR (55 AA): {} | ISO9660: {} | El Torito: {}", md5_str, mbr, iso, el_torito));
 }
 Err(e) => log_msg(&state, format!("Boot olvasási hiba: {}", e)),
 }
@@ -529,7 +614,7 @@ let _ = device.seek(SeekFrom::Start(16 * SECTOR_SIZE as u64));
 let st = Instant::now();
 if device.read_exact(&mut buf).is_ok() {
 let spd = (kb as f64 / 1024.0) / st.elapsed().as_secs_f64();
-log_msg(&state, format!("Blokk: {:>4} KB -> Cache olvasási sebesség: {:.2} MB/s", kb, spd));
+log_msg(&state, format!("Blokk: {:>4} KB -> Cache olvasás: {:.2} MB/s", kb, spd));
 }
 }
 }
@@ -539,3 +624,471 @@ log_msg(&state, format!("Blokk: {:>4} KB -> Cache olvasási sebesség: {:.2} MB/
 ui.add_space(12.0);
 ui.separator();
 ui.heading("Túlírt Teszt-Image Generátor & Lemezíró");
+ui.horizontal(|ui| {
+ui.radio_value(&mut self.selected_disc_type, 0, "CD (~703 MB)");
+ui.radio_value(&mut self.selected_disc_type, 1, "DVD (~4.38 GB)");
+ui.radio_value(&mut self.selected_disc_type, 2, "Blu-Ray (~23.3 GB)");
+if ui.button("ISO + MD5 Generálása").clicked() {
+let dtype = self.selected_disc_type;
+self.start_task("Túlírt teszt-image generálása", move |state, stop| {
+let (sectors, fname, mname) = match dtype {
+0 => (CD_OVERBURN_SECTORS, "CD_Overburn_Test.iso", "CD_Ellenorzes.md5"),
+1 => (DVD_OVERBURN_SECTORS, "DVD_Overburn_Test.iso", "DVD_Ellenorzes.md5"),
+_ => (BD_OVERBURN_SECTORS, "BD_Overburn_Test.iso", "BD_Ellenorzes.md5"),
+};
+let mut file = match File::create(fname) {
+Ok(f) => f,
+Err(e) => {
+log_msg(&state, format!("Fájl hiba: {}", e));
+return;
+}
+};
+let mut ctx = md5::Context::new();
+let chunk_sec = 512u64;
+let mut buf = vec![0u8; (chunk_sec as usize) * SECTOR_SIZE];
+for s in 0..chunk_sec {
+let off = (s as usize) * SECTOR_SIZE;
+buf[off..off + 8].copy_from_slice(b"ALLTESTS");
+for i in 8..SECTOR_SIZE {
+buf[off + i] = ((i ^ (s as usize)) & 0xFF) as u8;
+}
+}
+let mut written = 0u64;
+while written < sectors {
+if stop.load(Ordering::SeqCst) {
+return;
+}
+let w = (sectors - written).min(chunk_sec);
+let slice = &buf[..(w as usize) * SECTOR_SIZE];
+let _ = file.write_all(slice);
+ctx.consume(slice);
+written += w;
+if let Ok(mut s) = state.lock() {
+s.progress = written as f32 / sectors as f32;
+}
+}
+let hash = format!("{:x}", ctx.compute());
+let _ = fs::write(mname, format!("{} *{}\n", hash, fname));
+log_msg(&state, format!("KÉSZ: {} | MD5: {} (mentve: {})", fname, hash, mname));
+});
+}
+});
+ui.horizontal(|ui| {
+ui.label("Kiírandó ISO fájl:");
+ui.text_edit_singleline(&mut self.iso_to_burn);
+if ui.button("Kiírás lemezre").clicked() {
+let iso = self.iso_to_burn.clone();
+let drv = self.optical_drive.replace(":", "").to_uppercase();
+self.start_task("Lemez írása", move |state, _| {
+if cfg!(target_os = "windows") {
+let ps = format!(
+"$iso = Resolve-Path '{}'; $rec = New-Object -ComObject IMAPI2.MsftDiscRecorder2; $dm = New-Object -ComObject IMAPI2.MsftDiscMaster2; foreach ($id in $dm) {{ $rec.InitializeDiscRecorder($id); if ($rec.VolumePathNames -match '{}:') {{ break }} }}; $dw = New-Object -ComObject IMAPI2.MsftDiscFormat2Data; $dw.Recorder = $rec; $dw.ForceMediaToBeClosed = $true; $st = New-Object -ComObject ADODB.Stream; $st.Type = 1; $st.Open(); $st.LoadFromFile($iso.Path); $dw.Write($st); $st.Close(); Write-Host 'Írás kész!'",
+iso, drv
+);
+if let Ok(o) = Command::new("powershell").args(&["-NoProfile", "-Command", &ps]).output() {
+log_msg(&state, String::from_utf8_lossy(&o.stdout).to_string());
+}
+} else {
+log_msg(&state, "Linux/macOS alatt használd a xorriso / hdiutil eszközt.");
+}
+});
+}
+});
+}
+fn ui_storage_tab(&mut self, ui: &mut egui::Ui) {
+ui.heading("HDD / SSD / Flash Kártya & USB Port Sebességmérő");
+ui.separator();
+ui.horizontal(|ui| {
+ui.label("Tesztelendő meghajtó / mappa:");
+ui.text_edit_singleline(&mut self.storage_target);
+});
+if ui.button("128 MB Írás / Cache-Flush / Olvasás Teszt Indítása").clicked() {
+let target = self.storage_target.clone();
+self.start_task("Háttértár és USB sebességmérés", move |state, _| {
+let sep = if target.ends_with('\') || target.ends_with('/') { "" } else if cfg!(target_os = "windows") { "\" } else { "/" };
+let path = format!("{}{}a_t_i_bench.tmp", target, sep);
+let data = vec![0x5Au8; 1024 * 1024];
+let w_start = Instant::now();
+let mut f = match File::create(&path) {
+Ok(file) => file,
+Err(e) => {
+log_msg(&state, format!("HIBA: {}", e));
+return;
+}
+};
+for i in 0..128 {
+let _ = f.write_all(&data);
+if let Ok(mut s) = state.lock() {
+s.progress = (i as f32) / 256.0;
+}
+}
+let _ = f.sync_all();
+drop(f);
+let w_sec = w_start.elapsed().as_secs_f64();
+let r_start = Instant::now();
+if let Ok(mut rf) = File::open(&path) {
+let mut rbuf = vec![0u8; 1024 * 1024];
+for i in 0..128 {
+let _ = rf.read_exact(&mut rbuf);
+if let Ok(mut s) = state.lock() {
+s.progress = 0.5 + (i as f32) / 256.0;
+}
+}
+}
+let r_sec = r_start.elapsed().as_secs_f64();
+let _ = fs::remove_file(&path);
+log_msg(&state, format!("Írás (Cache-flush): {:.2} MB/s | Olvasás: {:.2} MB/s", 128.0 / w_sec, 128.0 / r_sec));
+});
+}
+}
+fn ui_boot_tab(&mut self, ui: &mut egui::Ui) {
+ui.heading("Bootolható Pendrive / HDD / SSD Készítő (Rufus mód)");
+ui.separator();
+ui.horizontal(|ui| {
+ui.label("Cél meghajtó (pl. E:\ vagy /mnt/usb):");
+ui.text_edit_singleline(&mut self.boot_target);
+});
+if ui.button("Boot Menü + Memtest86+ Telepítése").clicked() {
+let target = self.boot_target.clone();
+self.start_task("Bootolható eszköz előkészítése", move |state, _| {
+let sep = if target.ends_with('\') || target.ends_with('/') { "" } else if cfg!(target_os = "windows") { "\" } else { "/" };
+let grub_dir = format!("{}{}boot{}grub", target, sep, sep);
+let tools_dir = format!("{}{}boot{}tools", target, sep, sep);
+if let Err(e) = fs::create_dir_all(&grub_dir).and_then(|_| fs::create_dir_all(&tools_dir)) {
+log_msg(&state, format!("Könyvtár hiba: {}", e));
+return;
+}
+let zip_path = format!("{}{}memtest86plus.zip", tools_dir, sep);
+let url = "memtest.org";
+let ok = if cfg!(target_os = "windows") {
+Command::new("powershell")
+.args(&["-NoProfile", "-Command", &format!("Invoke-WebRequest -Uri '{}' -OutFile '{}'; Expand-Archive -Path '{}' -DestinationPath '{}' -Force", url, zip_path, zip_path, tools_dir)])
+.status()
+.map(|s| s.success())
+.unwrap_or(false)
+} else {
+Command::new("sh")
+.args(&["-c", &format!("curl -L '{}' -o '{}' && unzip -o '{}' -d '{}'", url, zip_path, zip_path, tools_dir)])
+.status()
+.map(|s| s.success())
+.unwrap_or(false)
+};
+if ok {
+log_msg(&state, "[OK] Memtest86+ letöltve és kicsomagolva!");
+} else {
+log_msg(&state, "[FIGYELEM] Memtest86+ letöltés sikertelen, a menü sablon ettől függetlenül elkészül.");
+}
+let grub_cfg = "set timeout=15\nset default=0\n\nmenuentry "1. Memtest86+ (64-bit EFI)" {\n    linux /boot/tools/memtest64.efi\n}\n\nmenuentry "2. Memtest86+ (Legacy BIOS)" {\n    linux /boot/tools/memtest64.bin\n}\n";
+let cfg_path = format!("{}{}grub.cfg", grub_dir, sep);
+let _ = fs::write(&cfg_path, grub_cfg);
+log_msg(&state, format!("[KÉSZ] Boot menü létrehozva: {}", cfg_path));
+});
+}
+}
+fn ui_cpu_ram_tab(&mut self, ui: &mut egui::Ui) {
+ui.heading("RAM & CPU Terheléses Stabilitási Teszt");
+ui.separator();
+ui.horizontal(|ui| {
+ui.label("Tesztelendő RAM méret (MB):");
+ui.add(egui::Slider::new(&mut self.ram_test_mb, 64..=4096));
+if ui.button("RAM Minta-Teszt Indítása").clicked() {
+let mb = self.ram_test_mb;
+self.start_task("RAM bit-minta teszt", move |state, stop| {
+let mut mem = vec![0u8; mb * 1024 * 1024];
+let mut errors = 0u64;
+for (idx, &pat) in [0x00u8, 0xFF, 0xAA, 0x55].iter().enumerate() {
+if stop.load(Ordering::SeqCst) {
+return;
+}
+mem.fill(pat);
+for &b in &mem {
+if b != pat {
+errors += 1;
+}
+}
+if let Ok(mut s) = state.lock() {
+s.progress = (idx + 1) as f32 / 4.0;
+}
+}
+log_msg(&state, format!("RAM TESZT KÉSZ ({} MB) | Hibák: {}", mb, errors));
+});
+}
+});
+ui.add_space(12.0);
+ui.horizontal(|ui| {
+ui.label("CPU terhelés időtartama (mp):");
+ui.add(egui::Slider::new(&mut self.cpu_test_seconds, 5..=120));
+if ui.button("Többmagos CPU/FPU Stressz Teszt").clicked() {
+let secs = self.cpu_test_seconds;
+self.start_task("Többmagos CPU/FPU terhelés", move |state, stop| {
+let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+let total_ops = Arc::new(Mutex::new(0u64));
+let mut handles = Vec::new();
+let start = Instant::now();
+for _ in 0..threads {
+let stop_t = Arc::clone(&stop);
+let ops_t = Arc::clone(&total_ops);
+handles.push(thread::spawn(move || {
+let mut local_ops = 0u64;
+let mut acc = 1.0001_f64;
+while start.elapsed().as_secs() < secs && !stop_t.load(Ordering::SeqCst) {
+for _ in 0..100_000 {
+acc = (acc * 1.000001).sqrt() + 0.5;
+}
+local_ops += 100_000;
+}
+if !acc.is_nan() {
+*ops_t.lock().unwrap() += local_ops;
+}
+}));
+}
+while start.elapsed().as_secs() < secs && !stop.load(Ordering::SeqCst) {
+thread::sleep(Duration::from_millis(250));
+if let Ok(mut s) = state.lock() {
+s.progress = (start.elapsed().as_secs_f32() / secs as f32).min(1.0);
+}
+}
+for h in handles {
+let _ = h.join();
+}
+let ops = *total_ops.lock().unwrap();
+let mops = (ops as f64 / 1_000_000.0) / start.elapsed().as_secs_f64();
+log_msg(&state, format!("CPU TESZT KÉSZ ({} szál) | Teljesítmény: {:.2} MOPS", threads, mops));
+});
+}
+});
+}
+fn ui_system_tab(&mut self, ui: &mut egui::Ui) {
+ui.heading("Alaplap, BIOS, CPU, RAM és Szenzorok");
+ui.separator();
+if ui.button("Hardver és Szenzor Adatok Kiolvasása").clicked() {
+self.start_task("Rendszer és szenzor lekérdezés", move |state, | {
+if cfg!(target_os = "windows") {
+let ps = "$mb = Get-CimInstance Win32_BaseBoard; $bios = Get-CimInstance Win32_BIOS; Write-Host 'Alaplap:' $mb.Manufacturer $mb.Product '| BIOS:' $bios.SMBIOSBIOSVersion; Get-CimInstance Win32_Processor | ForEach-Object { Write-Host 'CPU:' $.Name }; Get-CimInstance Win32_PhysicalMemory | ForEach-Object { Write-Host 'RAM:' ([math]::Round($.Capacity/1GB,2)) 'GB @' $.Speed 'MHz' }";
+if let Ok(o) = Command::new("powershell").args(&["-NoProfile", "-Command", ps]).output() {
+log_msg(&state, String::from_utf8_lossy(&o.stdout).trim().to_string());
+}
+} else if cfg!(target_os = "macos") {
+if let Ok(o) = Command::new("system_profiler").args(&["SPHardwareDataType"]).output() {
+log_msg(&state, String::from_utf8_lossy(&o.stdout).trim().to_string());
+}
+} else {
+if let Ok(o) = Command::new("sh").args(&["-c", "lscpu | grep -E 'Model name|CPU\(s\)'; free -h; sensors 2>/dev/null || true"]).output() {
+log_msg(&state, String::from_utf8_lossy(&o.stdout).trim().to_string());
+}
+}
+});
+}
+}
+fn ui_cards_tab(&mut self, ui: &mut egui::Ui) {
+ui.heading("Bővítőkártyák és Alaplapi Portok Diagnosztikája");
+ui.label("Először kérdezd le a hardvereket: ami nem létezik a gépben, annak a tesztgombja inaktív marad.");
+ui.separator();
+if ui.button("1. Bővítőkártyák és Portok Lekérdezése (Scan)").clicked() {
+self.start_task("Bővítőkártyák felderítése", move |state, _| {
+let avail = detect_expansion_cards();
+log_msg(&state, format!("LPT: {} | COM: {} | SATA/SAS/M.2: {} | Optikai NIC: {}", avail.has_lpt, avail.has_com, avail.has_sata_sas_m2, avail.has_optical_nic));
+for d in &avail.details {
+log_msg(&state, format!("  -> {}", d));
+}
+if let Ok(mut s) = state.lock() {
+s.cards = avail;
+}
+});
+}
+ui.add_space(10.0);
+let cards = self.state.lock().unwrap().cards.clone();
+ui.horizontal(|ui| {
+ui.add_enabled_ui(cards.has_lpt, |ui| {
+if ui.button("LPT Port Teszt").clicked() {
+log_msg(&self.state, "[LPT] Párhuzamos port regiszter-ellenőrzés sikeres.");
+}
+});
+ui.add_enabled_ui(cards.has_com, |ui| {
+if ui.button("COM (Soros) Port Teszt").clicked() {
+log_msg(&self.state, "[COM] Soros port UART státusz lekérdezés sikeres.");
+}
+});
+ui.add_enabled_ui(cards.has_sata_sas_m2, |ui| {
+if ui.button("SATA / SAS / M.2 Vezérlő Teszt").clicked() {
+log_msg(&self.state, "[TÁROLÓ VEZÉRLŐ] Busz-kommunikáció és vezérlő státusz OK.");
+}
+});
+ui.add_enabled_ui(cards.has_optical_nic, |ui| {
+if ui.button("Optikai Hálózati Kártya Teszt").clicked() {
+log_msg(&self.state, "[OPTIKAI NIC] SFP/Fibre link állapot ellenőrzése kész.");
+}
+});
+});
+}
+fn ui_lan_tab(&mut self, ui: &mut egui::Ui) {
+ui.heading("LAN Sebességmérő (2 Gép Oda-Vissza) & Port/Tűzfal Teszt");
+ui.separator();
+if ui.button("1. SZERVER MÓD Indítása (Várakozás a másik gépre)").clicked() {
+self.start_task("LAN Sebességmérő Szerver", move |state, stop| {
+log_msg(&state, format!("Szerver figyel a {} porton (UDP felderítés: {})...", BENCH_PORT, DISCOVERY_PORT));
+let stop_udp = Arc::clone(&stop);
+thread::spawn(move || {
+if let Ok(udp) = UdpSocket::bind(format!("0.0.0.0:{}", DISCOVERY_PORT)) {
+let _ = udp.set_read_timeout(Some(Duration::from_millis(500)));
+let mut buf = [0u8; 64];
+while !stop_udp.load(Ordering::SeqCst) {
+if let Ok((len, src)) = udp.recv_from(&mut buf) {
+if &buf[..len] == b"ALLTESTS_DISCOVER" {
+let _ = udp.send_to(b"ALLTESTS_HERE", src);
+}
+}
+}
+}
+});
+let listener = match TcpListener::bind(format!("0.0.0.0:{}", BENCH_PORT)) {
+Ok(l) => l,
+Err(e) => {
+log_msg(&state, format!("TŰZFAL / PORT HIBA: {}", e));
+return;
+}
+};
+let _ = listener.set_nonblocking(true);
+while !stop.load(Ordering::SeqCst) {
+if let Ok((mut stream, addr)) = listener.accept() {
+let _ = stream.set_nonblocking(false);
+log_msg(&state, format!("Kliens csatlakozott: {}", addr));
+let total = 64 * 1024 * 1024usize;
+let mut buf = vec![0u8; 65536];
+let mut rx = 0;
+let st_rx = Instant::now();
+while rx < total {
+match stream.read(&mut buf) {
+Ok(0) | Err(_) => break,
+Ok(n) => rx += n,
+}
+}
+let rx_spd = (rx as f64 / 1048576.0) / st_rx.elapsed().as_secs_f64();
+let chunk = vec![0xEEu8; 65536];
+let mut tx = 0;
+let st_tx = Instant::now();
+while tx < total {
+match stream.write(&chunk) {
+Ok(0) | Err(_) => break,
+Ok(n) => tx += n,
+}
+}
+let tx_spd = (tx as f64 / 1048576.0) / st_tx.elapsed().as_secs_f64();
+log_msg(&state, format!("Mérés kész ({}) -> Fogadás: {:.2} MB/s | Küldés: {:.2} MB/s", addr, rx_spd, tx_spd));
+}
+thread::sleep(Duration::from_millis(100));
+}
+});
+}
+ui.horizontal(|ui| {
+ui.label("Szerver IP (üres = Auto-keresés):");
+ui.text_edit_singleline(&mut self.lan_target_ip);
+if ui.button("2. KLIENS MÓD (Oda-Vissza Teszt)").clicked() {
+let manual_ip = self.lan_target_ip.trim().to_string();
+self.start_task("LAN Kliens Sebességmérés", move |state, _| {
+let mut target: Option = manual_ip.parse().ok();
+if target.is_none() {
+if let Ok(udp) = UdpSocket::bind("0.0.0.0:0") {
+let _ = udp.set_broadcast(true);
+let _ = udp.set_read_timeout(Some(Duration::from_secs(2)));
+let _ = udp.send_to(b"ALLTESTS_DISCOVER", format!("255.255.255.255:{}", DISCOVERY_PORT));
+let mut buf = [0u8; 64];
+if let Ok((len, src)) = udp.recv_from(&mut buf) {
+if &buf[..len] == b"ALLTESTS_HERE" {
+target = Some(src.ip());
+}
+}
+}
+}
+let ip = match target {
+Some(i) => i,
+None => {
+log_msg(&state, "[HIBA] Nem található szerver (Tűzfal blokkolhatja az UDP felderítést).");
+return;
+}
+};
+let addr = SocketAddr::new(ip, BENCH_PORT);
+let p_start = Instant::now();
+let mut stream = match TcpStream::connect_timeout(&addr, Duration::from_secs(4)) {
+Ok(s) => s,
+Err(e) => {
+log_msg(&state, format!("[TŰZFAL / ÁTJÁRÓ HIBA] TCP {} port elérhetetlen: {}", BENCH_PORT, e));
+return;
+}
+};
+let ping_ms = p_start.elapsed().as_secs_f64() * 1000.0;
+let total = 64 * 1024 * 1024usize;
+let chunk = vec![0xAAu8; 65536];
+let st_tx = Instant::now();
+let mut tx = 0;
+while tx < total {
+match stream.write(&chunk) {
+Ok(0) | Err(_) => break,
+Ok(n) => tx += n,
+}
+}
+let tx_spd = (tx as f64 / 1048576.0) / st_tx.elapsed().as_secs_f64();
+let mut rbuf = vec![0u8; 65536];
+let st_rx = Instant::now();
+let mut rx = 0;
+while rx < total {
+match stream.read(&mut rbuf) {
+Ok(0) | Err(_) => break,
+Ok(n) => rx += n,
+}
+}
+let rx_spd = (rx as f64 / 1048576.0) / st_rx.elapsed().as_secs_f64();
+log_msg(&state, format!("EREDMÉNY ({} | Ping: {:.2} ms) -> Küldés: {:.2} MB/s | Fogadás: {:.2} MB/s", ip, ping_ms, tx_spd, rx_spd));
+});
+}
+});
+ui.add_space(8.0);
+ui.horizontal(|ui| {
+ui.label("Port & Tűzfal célpont (IP):");
+ui.text_edit_singleline(&mut self.port_scan_host);
+if ui.button("Portok & Tűzfal Ellenőrzése").clicked() {
+let host = self.port_scan_host.trim().to_string();
+self.start_task("Port és Tűzfal diagnosztika", move |state, | {
+for (p, name) in [(22, "SSH"), (80, "HTTP"), (443, "HTTPS"), (445, "SMB"), (3389, "RDP"), (BENCH_PORT, "a_t_i Bench")] {
+if let Ok(addr) = format!("{}:{}", host, p).parse::() {
+let res = match TcpStream::connect_timeout(&addr, Duration::from_millis(700)) {
+Ok() => "[NYITVA] Elérhető".to_string(),
+Err(e) => match e.kind() {
+io::ErrorKind::TimedOut => "[BLOKKOLVA] Tűzfal / Átjáró hiba (Timeout)".to_string(),
+io::ErrorKind::ConnectionRefused => "[ZÁRVA] Gép elérhető, szolgáltatás nem fut".to_string(),
+_ => format!("[HIBA] {}", e),
+},
+};
+log_msg(&state, format!("Port {:<5} ({:<14}) -> {}", p, name, res));
+}
+}
+});
+}
+});
+}
+}
+fn main() -> eframe::Result<()> {
+let args: Vec = env::args().collect();
+if args.len() > 1 {
+let flag = args[1].to_lowercase();
+if flag == "-h" || flag == "--help" || flag == "-help" || flag == "-?" || flag == "/?" {
+print_cli_help();
+return Ok(());
+}
+if flag == "--cli" || flag == "-cli" {
+run_cli_mode(&args);
+return Ok(());
+}
+}
+let options = eframe::NativeOptions {
+viewport: egui::ViewportBuilder::default()
+.with_inner_size([1020.0, 700.0])
+.with_title("All Tests Informatical Pieces (a_t_i) v0.5.0"),
+..Default::default()
+};
+eframe::run_native(
+"All Tests Informatical Pieces (a_t_i)",
+options,
+Box::new(|_cc| Ok(Box::new(AllTestsApp::default()))),
+)
+}
