@@ -1,4 +1,4 @@
-name: Build All Tests GUI (Windows, Linux, macOS Intel & Apple Silicon)
+name: Build All Tests (a_t_i) - Windows, Linux, macOS
 
 on:
   push:
@@ -12,26 +12,26 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build Windows GUI EXE
+      - name: Build Windows EXE (a_t_i.exe)
         working-directory: tests/drives/optical
         run: cargo build --release
 
       - name: Upload Windows Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: all-tests-v0.4.0-windows-x64
-          path: tests/drives/optical/target/release/optical_tester.exe
+          name: a_t_i-v0.5.0-windows-x64
+          path: tests/drives/optical/target/release/a_t_i.exe
 
   build-linux:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Linux GUI dependencies (Debian/Ubuntu/Mint)
         run: |
@@ -41,56 +41,56 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build Linux GUI Binary
+      - name: Build Linux Binary (a_t_i)
         working-directory: tests/drives/optical
         run: cargo build --release
 
       - name: Upload Linux Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: all-tests-v0.4.0-linux-debian-ubuntu-mint-x64
-          path: tests/drives/optical/target/release/optical_tester
+          name: a_t_i-v0.5.0-linux-debian-ubuntu-mint-x64
+          path: tests/drives/optical/target/release/a_t_i
 
   build-macos-intel:
-    runs-on: macos-13
+    runs-on: macos-26-intel
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Rust toolchain (x86_64 Intel Mac)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-apple-darwin
 
-      - name: Build macOS Intel Binary (Legacy & Intel Macs)
+      - name: Build macOS Intel Binary (a_t_i)
         working-directory: tests/drives/optical
         env:
-          MACOSX_DEPLOYMENT_TARGET: "10.13"
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: cargo build --release --target x86_64-apple-darwin
 
       - name: Upload macOS Intel Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: all-tests-v0.4.0-macos-intel-x86_64
-          path: tests/drives/optical/target/x86_64-apple-darwin/release/optical_tester
+          name: a_t_i-v0.5.0-macos-intel-x86_64
+          path: tests/drives/optical/target/x86_64-apple-darwin/release/a_t_i
 
   build-macos-arm:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Rust toolchain (Apple Silicon)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
 
-      - name: Build macOS Apple Silicon Binary
+      - name: Build macOS Apple Silicon Binary (a_t_i)
         working-directory: tests/drives/optical
         run: cargo build --release --target aarch64-apple-darwin
 
       - name: Upload macOS ARM Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: all-tests-v0.4.0-macos-apple-silicon-arm64
-          path: tests/drives/optical/target/aarch64-apple-darwin/release/optical_tester
+          name: a_t_i-v0.5.0-macos-apple-silicon-arm64
+          path: tests/drives/optical/target/aarch64-apple-darwin/release/a_t_i
