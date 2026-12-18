@@ -95,6 +95,7 @@ Linuxon a GUI-hoz (Debian/Ubuntu): `sudo apt install libxcb-render0-dev libxcb-s
 
 ## Ismert korlátok
 
+* A Linux binárist Ubuntu 22.04 alapon fordítja a CI (glibc 2.35), hogy régebbi Mint/Ubuntu rendszeren is fusson. Ha `GLIBC_x.y not found` hibát kapsz, a csomag túl új rendszeren készült: fordítsd le helyben (`cargo build --release`) vagy töltsd le az újabb artifactot.
 * A **Boot Pendrive** készítő a Memtest86+ UEFI változatát `EFI/BOOT/BOOTX64.EFI` néven másolja a (FAT32) eszközre, így UEFI alatt közvetlenül bootol. Legacy BIOS-hoz a GRUB-ot külön kell telepíteni (`grub-install`), a `grub.cfg` elkészül hozzá. A letöltés a `MEMTEST_VERSION` konstans szerinti verziót tölti le a memtest.org-ról.
 * A **lemezíró** Windows alatt az `isoburn.exe`-t, Linuxon a `xorriso`-t, macOS-en a `hdiutil`-t hívja; a túlírt (overburn) image-ekhez az íróeszköznek támogatnia kell a túlírást. Valódi meghajtón nem lett tesztelve.
 * A kártya-/portfülön a gombok valódi állapot-lekérdezéseket futtatnak (pl. `lsblk`/`smartctl`, `Get-PhysicalDisk`, `/sys/class/net`), nem mélyebb hardveres terhelésteszteket.
