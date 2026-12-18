@@ -24,7 +24,7 @@ jobs:
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.5.0-windows-x64
+          name: a_t_i-v0.9.0-windows-x64
           path: tests/drives/optical/target/release/a_t_i.exe
 
   build-linux:
@@ -55,7 +55,7 @@ jobs:
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.5.0-linux-debian-ubuntu-mint-x64
+          name: a_t_i-v0.9.0-linux-debian-ubuntu-mint-x64
           path: tests/drives/optical/target/release/a_t_i
 
   build-macos-intel:
@@ -78,7 +78,7 @@ jobs:
       - name: Upload macOS Intel Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.5.0-macos-intel-x86_64
+          name: a_t_i-v0.9.0-macos-intel-x86_64
           path: tests/drives/optical/target/x86_64-apple-darwin/release/a_t_i
 
   build-macos-arm:
@@ -99,5 +99,5 @@ jobs:
       - name: Upload macOS ARM Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.5.0-macos-apple-silicon-arm64
+          name: a_t_i-v0.9.0-macos-apple-silicon-arm64
           path: tests/drives/optical/target/aarch64-apple-darwin/release/a_t_i
