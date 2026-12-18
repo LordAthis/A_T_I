@@ -28,7 +28,10 @@ jobs:
           path: tests/drives/optical/target/release/a_t_i.exe
 
   build-linux:
-    runs-on: ubuntu-latest
+    # Szándékosan régi, rögzített image: a binárishoz szükséges glibc a build gép glibc-jénél
+    # nem lehet régebbi. Az ubuntu-latest (26.04, glibc 2.43) Mint/Ubuntu 22.04-24.04 alatt nem indul.
+    # Az ubuntu-22.04 image 2027. április 17-én megszűnik: akkor ubuntu-24.04-re kell váltani.
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
