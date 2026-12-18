@@ -58,28 +58,43 @@
 
 1. **Boot Menü bővítése:** További Live rendszerek (Linux, Windows PE, DOS) közvetlen integrálása a bootolható pendrive menüjébe.
 2. **Alaplap / POST / Feszültség szenzorok mélyebb kiolvasása:** Részletesebb szenzor-támogatás Linux (`lm-sensors`) és Windows alatt.
-3. **Automatizált GitHub frissítéskezelő (`automation/`):** A tesztkörnyezet önálló frissítése új kiadás megjelenésekor.
+3. **Automatizált GitHub frissítéskezelő (`git/`):** A tesztkörnyezet önálló frissítése új kiadás megjelenésekor.
 
 ---
 
 ## Mappastruktúra
 
 ```text
-All-Tests-Informatical-Pieces/
-├── README.md                                 <-- Fő dokumentáció
-├── .github/workflows/build.yml               <-- Automata többplatformos fordítás (Win/Linux/macOS)
-├── automation/01_automation_concept.md       <-- GitHub frissítési koncepció
-├── boot/02_boot_menu_concept.md              <-- Boot menü struktúra terv
-├── live_systems/03_live_os_concept.md        <-- Live rendszerek listája
-└── tests/
-    ├── drives/
-    │   ├── 04_drives_overview_concept.md     <-- Háttértár tesztek áttekintése
-    │   └── optical/
-    │       ├── 05_optical_quickstart.md      <-- Optikai teszt gyorsútmutató
-    │       ├── 06_optical_conception.md      <-- Optikai teszt részletes elve
-    │       ├── Cargo.toml                    <-- Rust projekt konfiguráció (csomagnév: a_t_i)
-    │       └── src/main.rs                   <-- Teljes GUI + CLI forráskód
-    ├── motherboard/07_motherboard_concept.md <-- Alaplap és port tesztek terve
-    ├── ram_cpu_gpu/08_ram_cpu_gpu_concept.md <-- RAM/CPU/GPU tesztek terve
-    └── expansion_cards/09_cards_concept.md   <-- Bővítőkártyák terve
+A_T_I/
+├── README.md                          <-- Fő dokumentáció
+├── .gitignore
+├── .github/workflows/build.yml        <-- Automata többplatformos fordítás (Win/Linux/macOS)
+├── drive/                             <-- Háttértár tesztek (koncepció: list.md)
+│   └── optical/                       <-- Optikai teszt-image-ek (CdRomTeszt.zip, DVDRomTeszt.zip), leírás, képek
+├── boot/README.md                     <-- Boot menü terve
+├── Live/list.md                       <-- Live rendszerek listája (terv)
+├── motherboard/list.md                <-- Alaplap és port tesztek terve
+├── priority_test/list.md              <-- RAM / CPU / GPU tesztek terve
+├── Cards/list.md                      <-- Bővítőkártyák terve
+├── git/README.md                      <-- GitHub frissítéskezelő terve
+└── tests/drives/optical/              <-- A teljes Rust program (GUI + CLI)
+    ├── Cargo.toml                     <-- Csomagnév: a_t_i
+    ├── Cargo.lock
+    └── src/main.rs
 ```
+
+## Fejlesztés
+
+```bash
+cd tests/drives/optical
+cargo test            # egységtesztek
+cargo build --release # a_t_i / a_t_i.exe
+```
+
+Linuxon a GUI-hoz (Debian/Ubuntu): `sudo apt install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`.
+
+## Ismert korlátok
+
+* A **Boot Pendrive** készítő a Memtest86+ UEFI változatát `EFI/BOOT/BOOTX64.EFI` néven másolja a (FAT32) eszközre, így UEFI alatt közvetlenül bootol. Legacy BIOS-hoz a GRUB-ot külön kell telepíteni (`grub-install`), a `grub.cfg` elkészül hozzá. A letöltés a `MEMTEST_VERSION` konstans szerinti verziót tölti le a memtest.org-ról.
+* A **lemezíró** Windows alatt az `isoburn.exe`-t, Linuxon a `xorriso`-t, macOS-en a `hdiutil`-t hívja; a túlírt (overburn) image-ekhez az íróeszköznek támogatnia kell a túlírást. Valódi meghajtón nem lett tesztelve.
+* A kártya-/portfülön a gombok valódi állapot-lekérdezéseket futtatnak (pl. `lsblk`/`smartctl`, `Get-PhysicalDisk`, `/sys/class/net`), nem mélyebb hardveres terhelésteszteket.
