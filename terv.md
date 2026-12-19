@@ -1,6 +1,6 @@
 # A_T_I – Egységes Rendszerterv és Specifikáció
 
-> Állapot: **v0.10.0** kész. A projekt végig a **v0.x** tartományban marad; a v1.0 -ra emelésről a tulajdonos dönt.
+> Állapot: **v0.11.0** kész. A projekt végig a **v0.x** tartományban marad; a v1.0 -ra emelésről a tulajdonos dönt.
 > Jelölések: ✅ kész · 🟡 részben kész · ⬜ tervezett
 
 ## 1. Projektcél és alapelvek
@@ -89,9 +89,12 @@ A_T_I/
 |---|---|
 | **v0.9.0** | Mapparendezés (`_old/`), modulokra bontás, `base` alaprétegű szerkezet, modulonkénti egységtesztek |
 | **v0.10.0** ✅ | Új GUI (témák, átméretezhető panelek, naplószűrő, gépadat-panel), Windows 7 kísérleti build; (a `DiagTest` trait és a biztonsági szabályok a v0.11.0-ra csúsztak). Eredeti tartalom: közös tesztinterfész (`DiagTest`), szenzorréteg, S.M.A.R.T./NVMe, riport-fejléc (rendszerleltár, tesztösszegzés), biztonsági szabályok (4. szakasz), induló-hibanapló |
-| **v0.11.0** | RAM/CPU profilok, GPU/VRAM teszt, túlmelegedés-védelem, LAN késleltetés/csomagvesztés, USB/LPT/COM bővítések |
-| **v0.12.0** | Natív letöltő (HTTP, ellenőrzőösszeg), GitHub Release a CI-ból, önfrissítő |
-| **v0.13.0** | Hibrid boot menü és Live rendszerek (saját ISO/WIM támogatás) |
+| **v0.11.0** ✅ | `settings.inf` (TMP + program mellett, skin és napló-nézet), Windows összeomlás-védelem (GUI külön folyamatban, szöveges tartalék), Win10/11 és Win7 build külön nevekkel |
+| **v0.12.0** | Közös tesztinterfész (`DiagTest`), biztonsági szabályok (4. szakasz), RAM/CPU profilok, túlmelegedés-védelem, további beállítások a `settings.inf`-be |
+| **v0.13.0** | GPU/VRAM teszt, LAN késleltetés/csomagvesztés, USB/LPT/COM bővítések |
+| **v0.14.0** | Natív letöltő (HTTP, ellenőrzőösszeg), GitHub Release a CI-ból, önfrissítő |
+| **v0.15.0** | Hibrid boot menü és Live rendszerek (saját ISO/WIM támogatás) |
+| **később** | **Windows XP** támogatás (lásd 7. szakasz) |
 | **v1.0.0** | Stabil kiadás: teljes dokumentáció, tesztelés valódi hardveren minden platformon |
 
 Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a GitHub is így kezeli.
@@ -101,11 +104,16 @@ Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a G
 1. ✅ **Mapparendezés és dokumentáció-tisztítás** (v0.9.0). A 2009-es anyagok az `_old/optical_2009/` alatt vannak, a tervezési `.md` fájlok ebbe a dokumentumba olvadtak.
 2. ✅ **Közös alapréteg és modulbontás** (v0.9.0). A `base` réteg és a tesztmodulok szét vannak választva. Még hátra van: a grafikonrajzoló (`app.rs`-ben) külön UI-modulba emelése és az egységes tesztinterfész (`DiagTest` trait: név, előfeltétel, futtatás, eredmény) a v0.10.0-ban.
 3. ✅ **Háttértár és alaplapi szenzorok mélyítése** (v0.10.0; kész: szenzorréteg, S.M.A.R.T., riport-fejléc, hibanapló. Hátra: `DiagTest` trait, destruktív műveletek biztonsági szabályai → v0.11.0). Szenzorréteg, S.M.A.R.T./NVMe, biztonsági szabályok, riport-fejléc. Új: induláskor történő hibák (pl. hiányzó kijelző) kerüljenek `a_t_i_error.log` fájlba is, mert fájlkezelőből indítva a konzolüzenet elvész. (A betöltő szintű hiba, mint a `GLIBC_… not found`, programból nem kezelhető; ezt a CI Ubuntu 22.04 alapja előzi meg.)
-4. ⬜ **GPU, memória, port/kártya tesztek bővítése** (v0.11.0).
-5. ⬜ **Közös letöltő és GitHub önfrissítő** (v0.12.0). Natív HTTP-kliens (nem `curl`/`unzip`/PowerShell hívás), mert Live környezetben ezek hiányozhatnak. A boot-készítő ugyanezt használja.
-6. ⬜ **Hibrid boot menü és Live rendszerek** (v0.13.0).
+4. ⬜ **Biztonsági szabályok, `DiagTest`, RAM/CPU profilok** (v0.12.0), majd **GPU, port/kártya tesztek** (v0.13.0).
+5. ⬜ **Közös letöltő és GitHub önfrissítő** (v0.14.0). Natív HTTP-kliens (nem `curl`/`unzip`/PowerShell hívás), mert Live környezetben ezek hiányozhatnak. A boot-készítő ugyanezt használja.
+6. ⬜ **Hibrid boot menü és Live rendszerek** (v0.15.0).
 
 ## 7. CI és kiadás
+
+* **Célrendszerek:** Windows 10/11 (`windows10-11-x64`, stable Rust), Windows 7/8/8.1 (`windows7-x64` és `-x86`, kísérleti), Linux, macOS Intel/ARM.
+* **Windows XP (terv):** a Rust hivatalosan nem támogatja. Lehetséges út: harmadik féles kompatibilitási rétegek (YY-Thunks / VC-LTL5) vagy régi Rust-toolchain + `i686` build, először csak `--cli` módban; a GUI (OpenGL) XP-n külön vizsgálandó. Nem ígérhető, hogy működik; előbb egy kísérleti CI-job és valódi XP-s teszt kell.
+* **settings.inf:** `<TMP>/a_t_i/settings.inf` az elsődleges, a program melletti példány klón/tartalék. Új beállítások ide kerülnek.
+* **Windows GUI-védelem:** a grafikus felület `--gui-child` folyamatban fut; összeomláskor a szülő szöveges módra vált.
 
 * A Linux build **Ubuntu 22.04** alapú (régi glibc), hogy Mint/Ubuntu 22.04+ rendszeren is fusson. Az image megszűnése (2027. április) előtt át kell térni `ubuntu-24.04`-re, vagy statikus (`musl`) fordításra.
 * A `build.yml` artifact-neveiben a verziószám most kézzel van beírva; a `Cargo.toml` verziójával együtt kell léptetni (v0.9.0-nál `a_t_i-v0.9.0-…`), vagy automatizálni.
@@ -117,5 +125,3 @@ Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a G
 
 * A régi lemezeken a hash-fájlok neve `CD_Ellenozes.md5` / `DVD_Ellenozes.md5` (régi írásmód), az alkalmazás `CD_Ellenorzes.md5` / `DVD_Ellenorzes.md5` néven állítja elő. A két névváltozat szándékosan külön marad (a 2009-es lemezek ne módosuljanak).
 * A generált teszt-image „nyers adatkép”, nem érvényes ISO9660; adatlemezként kiírva olvasási tesztre alkalmas, bootolni nem lehet vele.
-
-
