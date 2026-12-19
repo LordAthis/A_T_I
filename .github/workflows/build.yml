@@ -24,7 +24,7 @@ jobs:
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.9.0-windows-x64
+          name: a_t_i-v0.10.0-windows-x64
           path: tests/drives/optical/target/release/a_t_i.exe
 
   build-linux:
@@ -55,7 +55,7 @@ jobs:
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.9.0-linux-debian-ubuntu-mint-x64
+          name: a_t_i-v0.10.0-linux-debian-ubuntu-mint-x64
           path: tests/drives/optical/target/release/a_t_i
 
   build-macos-intel:
@@ -78,7 +78,7 @@ jobs:
       - name: Upload macOS Intel Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.9.0-macos-intel-x86_64
+          name: a_t_i-v0.10.0-macos-intel-x86_64
           path: tests/drives/optical/target/x86_64-apple-darwin/release/a_t_i
 
   build-macos-arm:
@@ -99,5 +99,40 @@ jobs:
       - name: Upload macOS ARM Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: a_t_i-v0.9.0-macos-apple-silicon-arm64
+          name: a_t_i-v0.10.0-macos-apple-silicon-arm64
           path: tests/drives/optical/target/aarch64-apple-darwin/release/a_t_i
+
+  # KÍSÉRLETI: Windows 7 / 8 / 8.1 kompatibilis build.
+  # A normál (stable) Rust std Windows 10+ API-kat használ (pl. ProcessPrng a bcryptprimitives.dll-ből),
+  # ezért régi Windowson "Belépési pont nem található" hiba jön. A tier 3 "win7" célpontok
+  # nightly Rust + build-std mellett építhetők. Ha ez a job elbukik, a többi build nem érintett.
+  # Futtatáshoz a régi gépen OpenGL 2.0+ képes videódriver kell (egyébként: a_t_i --cli).
+  build-windows7:
+    runs-on: windows-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-win7-windows-msvc
+            label: x64
+          - target: i686-win7-windows-msvc
+            label: x86
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust nightly (rust-src)
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+
+      - name: Build Windows 7 EXE (build-std)
+        working-directory: tests/drives/optical
+        run: cargo build --release --target ${{ matrix.target }} -Z build-std=std,panic_abort
+
+      - name: Upload Windows 7 Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: a_t_i-v0.10.0-windows7-${{ matrix.label }}
+          path: tests/drives/optical/target/${{ matrix.target }}/release/a_t_i.exe
