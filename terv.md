@@ -117,3 +117,5 @@ Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a G
 
 * A régi lemezeken a hash-fájlok neve `CD_Ellenozes.md5` / `DVD_Ellenozes.md5` (régi írásmód), az alkalmazás `CD_Ellenorzes.md5` / `DVD_Ellenorzes.md5` néven állítja elő. A két névváltozat szándékosan külön marad (a 2009-es lemezek ne módosuljanak).
 * A generált teszt-image „nyers adatkép”, nem érvényes ISO9660; adatlemezként kiírva olvasási tesztre alkalmas, bootolni nem lehet vele.
+
+
