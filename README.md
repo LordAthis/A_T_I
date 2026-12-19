@@ -1,6 +1,6 @@
 # All Tests Informatical Pieces (`a_t_i`)
 
-**Jelenlegi verzió:** `v0.5.0`
+**Jelenlegi verzió:** `v0.10.0`
 
 Átfogó, többplatformos hardverdiagnosztikai és tesztelő csomag számítógépes alkatrészek állapotfelméréséhez. A projekt célja, hogy külső segédprogramok (pl. Total Commander, Nero Speed Test, Rufus) nélkül, egyetlen natív alkalmazásban (`a_t_i` / `a_t_i.exe`) egyesítse a legfontosabb hardverteszteket – grafikus felületen (GUI) és parancssorból (`--cli`) egyaránt.
 
@@ -9,11 +9,12 @@
 ## Gyors indítás és futtatás
 
 ### Windows
-1. Töltsd le az `a_t_i-v0.5.0-windows-x64.zip` csomagot a GitHub **Actions -> Artifacts** fülről.
+1. Töltsd le az `a_t_i-v0.10.0-windows-x64` csomagot a GitHub **Actions -> Artifacts** fülről.
+   * **Windows 7 / 8 / 8.1:** a normál build Windows 10+ igényű (régin `ProcessPrng ... bcryptprimitives.dll` hibát ad). Ide a `a_t_i-v0.10.0-windows7-x64` (vagy `-x86`) artifactot használd. Ez kísérleti build; grafikus módhoz OpenGL 2.0+ képes videódriver kell, egyébként `a_t_i --cli`.
 2. Csomagold ki, majd kattints jobb gombbal az **`a_t_i.exe`** fájlra -> **Futtatás rendszergazdaként** (a nyers meghajtó-eléréshez szükséges).
 
 ### Linux (Debian / Ubuntu / Linux Mint)
-1. Töltsd le és csomagold ki az `a_t_i-v0.5.0-linux-debian-ubuntu-mint-x64.zip` fájlt.
+1. Töltsd le és csomagold ki az `a_t_i-v0.10.0-linux-debian-ubuntu-mint-x64` fájlt.
 2. Nyiss egy terminált a kicsomagolt mappában, adj futtatási jogot, és indítsd el (figyelj a `./` perjelre!):
    ```bash
    chmod +x a_t_i
@@ -35,13 +36,25 @@
 
 ### Parancssori kapcsolók (Súgó)
 * `a_t_i -?` / `a_t_i -H` / `a_t_i -Help` / `a_t_i --help` – Részletes parancssori súgó megjelenítése.
+* `a_t_i --cli summary` / `sensors` / `smart` – Gépadatok, szenzorok és akkumulátor, S.M.A.R.T./NVMe állapot.
 * `a_t_i --cli` – Indítás interaktív konzolos (szöveges) módban, grafikus ablak nélkül.
 
 ---
 
 ## Verziótörténet (Changelog)
 
-* **`v0.5.0` (Jelenlegi kiadás):**
+* **`v0.10.0` (Jelenlegi kiadás):**
+  * **Új felület:** erősebb körvonalú dobozok, átméretezhető oldalsáv és napló-panel (a napló alapból nagyobb, a státusz/folyamatjelző feljebb került).
+  * **Napló szűrő:** „Összes napló” pipa; kikapcsolva csak az aktuális fül utolsó tesztjének naplója látszik. Mellette gomb a látható napló külön fájlként (TXT / JSON / MD) megnyitásához.
+  * **Három téma:** Sötét 🌙, Világos ☀ és Egyedi 🌿 (sötét alap, zöld árnyalatok).
+  * **„Ez a gép” panel:** operációs rendszer, CPU (mag/szál/GHz), RAM, háttértárak (HDD/SSD), videókártya, hálózat.
+  * **Szenzorréteg:** hőmérséklet, ventilátor, feszültség, teljesítmény (Linux sysfs/hwmon, Windows ACPI best effort), laptop-akkumulátor kopás.
+  * **S.M.A.R.T. / NVMe** állapotértékelés (OK / Figyelmeztetés / Kritikus), `smartctl` szükséges (Windowson a beépített tárolási számlálók).
+  * **Riport-fejléc:** a mentett riport elején rendszerleltár.
+  * `a_t_i_error.log`: indítási hibák és összeomlások fájlba is kerülnek.
+  * Kísérleti Windows 7/8 build a CI-ban.
+* **`v0.9.0`:** Mapparendezés (`_old/`), modulokra bontás, `base` alapréteg, egységtesztek.
+* **`v0.5.0`:**
   * Egységes **`a_t_i`** projekt- és bináris elnevezés minden platformon.
   * **Konzolos mód (`--cli`) és Súgó (`-?`, `-H`, `-Help`)** minimális Live rendszerekhez.
   * **Tesztriport exportálás** választható **`MD`**, **`JSON`** és **`TXT`** formátumban.
