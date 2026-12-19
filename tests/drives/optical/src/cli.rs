@@ -1,8 +1,11 @@
+use crate::base::sensors::*;
+use crate::base::state::*;
 use crate::base::sys_exec::*;
 use crate::base::APP_VERSION;
 use crate::cards::*;
 use crate::cpu_ram::*;
 use crate::optical::*;
+use crate::storage::*;
 use crate::sysinfo::*;
 use std::fs::OpenOptions;
 use std::io::Read;
@@ -18,6 +21,13 @@ pub fn print_cli_help() {
     println!("  a_t_i -h | -H | -? | -Help | --help   Ezen súgó megjelenítése");
     println!("\nCLI alparancsok:");
     println!("  a_t_i --cli sysinfo      Alaplap, BIOS, CPU, RAM és szenzorok lekérdezése");
+    println!(
+        "  a_t_i --cli summary      A gép összefoglaló adatai (OS, CPU, RAM, háttértárak, ...)"
+    );
+    println!(
+        "  a_t_i --cli sensors      Hőmérséklet / ventilátor / feszültség / akkumulátor szenzorok"
+    );
+    println!("  a_t_i --cli smart        S.M.A.R.T. / NVMe egészségi állapot (smartctl, sudo-val)");
     println!("  a_t_i --cli cards        Bővítőkártyák és portok (LPT, COM, SATA/M.2, Optikai NIC) detektálása");
     println!("  a_t_i --cli ram <MB>     RAM bit-minta teszt futtatása (pl. a_t_i --cli ram 512)");
     println!("  a_t_i --cli cpu <MP>     Többmagos CPU/FPU terhelés (pl. a_t_i --cli cpu 10)");
@@ -32,6 +42,50 @@ pub fn run_cli_mode(args: &[String]) {
         "sysinfo" => {
             println!("=== RENDSZER ÉS SZENZOR LEKÉRDEZÉS ===");
             println!("{}", system_info_text());
+        }
+        "summary" => {
+            println!("=== GÉPADATOK ===");
+            for l in gather_summary().lines() {
+                println!("{}", l);
+            }
+        }
+        "sensors" => {
+            println!("=== SZENZOROK ===");
+            let list = read_sensors();
+            if list.is_empty() {
+                println!("Nincs olvasható szenzor. {}", sensor_support_note());
+            }
+            for r in list {
+                println!("{:<14} {:<22} {:>9.2} {}", r.chip, r.label, r.value, r.unit);
+            }
+            for b in read_batteries() {
+                println!(
+                    "Akkumulátor {}: {} | töltöttség: {} | kopás: {} | ciklus: {}",
+                    b.name,
+                    b.status,
+                    b.capacity_pct
+                        .map(|c| format!("{}%", c))
+                        .unwrap_or_else(|| "n/a".into()),
+                    b.wear_pct
+                        .map(|w| format!("{:.1}%", w))
+                        .unwrap_or_else(|| "n/a".into()),
+                    b.cycles
+                        .map(|c| c.to_string())
+                        .unwrap_or_else(|| "n/a".into())
+                );
+            }
+        }
+        "smart" => {
+            println!("=== S.M.A.R.T. / NVMe ===");
+            let state = std::sync::Arc::new(std::sync::Mutex::new(SharedState::default()));
+            smart_check(&state);
+            let lines: Vec<String> = match state.lock() {
+                Ok(s) => s.logs.iter().skip(1).map(|l| l.text.clone()).collect(),
+                Err(_) => Vec::new(),
+            };
+            for l in lines {
+                println!("{}", l);
+            }
         }
         "cards" => {
             println!("=== BŐVÍTŐKÁRTYÁK ÉS PORTOK ELLENŐRZÉSE ===");
