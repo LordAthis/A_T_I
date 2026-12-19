@@ -97,3 +97,15 @@ mod tests {
         }
     }
 }
+
+/// Fájl megnyitása az operációs rendszer alapértelmezett programjával.
+pub fn open_path(path: &str) -> Result<(), String> {
+    let result = if cfg!(target_os = "windows") {
+        Command::new("cmd").args(["/C", "start", "", path]).spawn()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(path).spawn()
+    } else {
+        Command::new("xdg-open").arg(path).spawn()
+    };
+    result.map(|_| ()).map_err(|e| e.to_string())
+}

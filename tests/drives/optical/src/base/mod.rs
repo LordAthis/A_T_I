@@ -1,5 +1,6 @@
 pub mod download;
 pub mod report;
+pub mod sensors;
 pub mod state;
 pub mod sys_exec;
 
