@@ -1,5 +1,6 @@
 use crate::base::report::*;
 use crate::base::sensors::*;
+use crate::base::settings::*;
 use crate::base::state::*;
 use crate::base::sys_exec::*;
 use crate::base::APP_VERSION;
@@ -47,6 +48,7 @@ pub struct AllTestsApp {
     // naplónézet
     show_all_logs: bool,
     open_format: usize,
+    saved_settings: Settings,
 
     // gépadatok és szenzorok (háttérszálon töltődnek)
     summary: Arc<Mutex<Option<SystemSummary>>>,
@@ -92,9 +94,11 @@ impl Default for AllTestsApp {
         };
 
         // Fejlesztői segéd (pl. képernyőképekhez): A_T_I_THEME=dark|light|custom, A_T_I_TAB=1..7
-        let theme = match std::env::var("A_T_I_THEME").as_deref() {
-            Ok("light") => ThemeMode::Light,
-            Ok("custom") => ThemeMode::Custom,
+        let (settings, settings_errors) = load_and_sync(&system_path(), &local_path(), APP_VERSION);
+        let skin = std::env::var("A_T_I_THEME").unwrap_or_else(|_| settings.skin.clone());
+        let theme = match skin.as_str() {
+            "light" => ThemeMode::Light,
+            "custom" => ThemeMode::Custom,
             _ => ThemeMode::Dark,
         };
         let tab = match std::env::var("A_T_I_TAB")
@@ -115,8 +119,9 @@ impl Default for AllTestsApp {
             applied_theme: None,
             state: Arc::new(Mutex::new(SharedState::default())),
             stop_flag: Arc::new(AtomicBool::new(false)),
-            show_all_logs: false,
-            open_format: 0,
+            show_all_logs: settings.all_logs,
+            open_format: settings.log_format,
+            saved_settings: settings,
             summary: Arc::new(Mutex::new(None)),
             sensors: Arc::new(Mutex::new(None)),
             auto_sensors: false,
@@ -132,6 +137,9 @@ impl Default for AllTestsApp {
             lan_target_ip: String::new(),
             port_scan_host: "192.168.1.1".to_string(),
         };
+        for e in &settings_errors {
+            log_msg(&app.state, e);
+        }
         app.refresh_summary();
         app
     }
@@ -315,6 +323,22 @@ impl eframe::App for AllTestsApp {
         if self.applied_theme != Some(self.theme) {
             ctx.set_visuals(visuals_for(self.theme));
             self.applied_theme = Some(self.theme);
+        }
+        let current = Settings {
+            skin: match self.theme {
+                ThemeMode::Dark => "dark",
+                ThemeMode::Light => "light",
+                ThemeMode::Custom => "custom",
+            }
+            .to_string(),
+            all_logs: self.show_all_logs,
+            log_format: self.open_format,
+        };
+        if current != self.saved_settings {
+            for e in save(&system_path(), &local_path(), &current, APP_VERSION) {
+                log_msg(&self.state, &e);
+            }
+            self.saved_settings = current;
         }
         let border = border_color(ctx);
         let panel_stroke = stroke(1.5, border);
