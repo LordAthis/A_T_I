@@ -1,6 +1,6 @@
 # A_T_I – Egységes Rendszerterv és Specifikáció
 
-> Állapot: a projekt a **v0.8**-as kiadásnál tart. A terv a **v0.9.0**-tól kezdve számozza a következő kiadásokat.
+> Állapot: **v0.10.0** kész. A projekt végig a **v0.x** tartományban marad; a v1.0 -ra emelésről a tulajdonos dönt.
 > Jelölések: ✅ kész · 🟡 részben kész · ⬜ tervezett
 
 ## 1. Projektcél és alapelvek
@@ -51,7 +51,7 @@ A_T_I/
 * ⬜ Írás utáni kötelező bitpontos visszaellenőrzés, újraírható korongok kezelése.
 * ⬜ Gyorsított teszt: véletlenszerű olvasás, fej kimozgatása a korong szélére.
 * ✅ HDD/SSD/Flash: 128 MB írás/flush/olvasás fájlalapú mérés.
-* ⬜ **S.M.A.R.T. / NVMe egészség** (hőmérséklet, üzemóra, hibás szektorok, kopás). Linuxon jelenleg csak `smartctl -H` összegzés van.
+* ✅ **S.M.A.R.T. / NVMe egészség** (v0.10.0): hőmérséklet, üzemóra, hibás szektorok, kopás, OK/Figyelmeztetés/Kritikus értékelés (`smartctl`, Windowson tárolási számlálók).
 * ⬜ **Nyers szektor-teszt** csak „Biztonsági szabályok” szerint (4. szakasz).
 
 ### B. Processzor, memória, grafika
@@ -62,8 +62,8 @@ A_T_I/
 
 ### C. Alaplap és bővítőkártyák
 * ✅ Alaplap/BIOS/CPU/RAM leltár (Linuxon sysfs/DMI, Windows WMI, macOS `system_profiler`).
-* ⬜ Szenzorok (hőmérséklet, ventilátor, feszültség): Linux `lm-sensors`, Windows WMI, macOS. Feszültségek és ventilátor-fordulat sok gépen nem érhető el az operációs rendszeren át, ez „best effort”. **A „POST állapot” kikerült a tervből**, mert operációs rendszerből nem olvasható; helyette SMBIOS/DMI adatok és esemény-naplók kerülnek be.
-* ⬜ Laptop akkumulátor-elhasználódás.
+* ✅ Szenzorok (v0.10.0, best effort): Linux sysfs/hwmon (lm-sensors nem kell), Windows ACPI; macOS még nincs. Eredeti terv: Linux `lm-sensors`, Windows WMI, macOS. Feszültségek és ventilátor-fordulat sok gépen nem érhető el az operációs rendszeren át, ez „best effort”. **A „POST állapot” kikerült a tervből**, mert operációs rendszerből nem olvasható; helyette SMBIOS/DMI adatok és esemény-naplók kerülnek be.
+* ✅ Laptop akkumulátor-elhasználódás (v0.10.0, Linux sysfs / Windows).
 * 🟡 Kártyák/portok: felderítés (LPT, COM, SATA/SAS/NVMe, optikai NIC) és állapot-lekérdezés kész; ⬜ LPT/COM **loopback** teszt (külön hardveres csatlakozót igényel, opcionális), USB sebességmérés, hang/PCIe detektálás.
 * 🟡 LAN: kétoldali sebességmérés és port/tűzfal ellenőrzés kész; ⬜ késleltetés (min/átlag/jitter) és csomagvesztés mérés (UDP), optikai NIC külön profil.
 
@@ -88,7 +88,7 @@ A_T_I/
 | Kiadás | Tartalom |
 |---|---|
 | **v0.9.0** | Mapparendezés (`_old/`), modulokra bontás, `base` alaprétegű szerkezet, modulonkénti egységtesztek |
-| **v0.10.0** | Közös tesztinterfész (`DiagTest`), szenzorréteg, S.M.A.R.T./NVMe, riport-fejléc (rendszerleltár, tesztösszegzés), biztonsági szabályok (4. szakasz), induló-hibanapló |
+| **v0.10.0** ✅ | Új GUI (témák, átméretezhető panelek, naplószűrő, gépadat-panel), Windows 7 kísérleti build; (a `DiagTest` trait és a biztonsági szabályok a v0.11.0-ra csúsztak). Eredeti tartalom: közös tesztinterfész (`DiagTest`), szenzorréteg, S.M.A.R.T./NVMe, riport-fejléc (rendszerleltár, tesztösszegzés), biztonsági szabályok (4. szakasz), induló-hibanapló |
 | **v0.11.0** | RAM/CPU profilok, GPU/VRAM teszt, túlmelegedés-védelem, LAN késleltetés/csomagvesztés, USB/LPT/COM bővítések |
 | **v0.12.0** | Natív letöltő (HTTP, ellenőrzőösszeg), GitHub Release a CI-ból, önfrissítő |
 | **v0.13.0** | Hibrid boot menü és Live rendszerek (saját ISO/WIM támogatás) |
@@ -100,7 +100,7 @@ Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a G
 
 1. ✅ **Mapparendezés és dokumentáció-tisztítás** (v0.9.0). A 2009-es anyagok az `_old/optical_2009/` alatt vannak, a tervezési `.md` fájlok ebbe a dokumentumba olvadtak.
 2. ✅ **Közös alapréteg és modulbontás** (v0.9.0). A `base` réteg és a tesztmodulok szét vannak választva. Még hátra van: a grafikonrajzoló (`app.rs`-ben) külön UI-modulba emelése és az egységes tesztinterfész (`DiagTest` trait: név, előfeltétel, futtatás, eredmény) a v0.10.0-ban.
-3. ⬜ **Háttértár és alaplapi szenzorok mélyítése** (v0.10.0). Szenzorréteg, S.M.A.R.T./NVMe, biztonsági szabályok, riport-fejléc. Új: induláskor történő hibák (pl. hiányzó kijelző) kerüljenek `a_t_i_error.log` fájlba is, mert fájlkezelőből indítva a konzolüzenet elvész. (A betöltő szintű hiba, mint a `GLIBC_… not found`, programból nem kezelhető; ezt a CI Ubuntu 22.04 alapja előzi meg.)
+3. ✅ **Háttértár és alaplapi szenzorok mélyítése** (v0.10.0; kész: szenzorréteg, S.M.A.R.T., riport-fejléc, hibanapló. Hátra: `DiagTest` trait, destruktív műveletek biztonsági szabályai → v0.11.0). Szenzorréteg, S.M.A.R.T./NVMe, biztonsági szabályok, riport-fejléc. Új: induláskor történő hibák (pl. hiányzó kijelző) kerüljenek `a_t_i_error.log` fájlba is, mert fájlkezelőből indítva a konzolüzenet elvész. (A betöltő szintű hiba, mint a `GLIBC_… not found`, programból nem kezelhető; ezt a CI Ubuntu 22.04 alapja előzi meg.)
 4. ⬜ **GPU, memória, port/kártya tesztek bővítése** (v0.11.0).
 5. ⬜ **Közös letöltő és GitHub önfrissítő** (v0.12.0). Natív HTTP-kliens (nem `curl`/`unzip`/PowerShell hívás), mert Live környezetben ezek hiányozhatnak. A boot-készítő ugyanezt használja.
 6. ⬜ **Hibrid boot menü és Live rendszerek** (v0.13.0).
@@ -109,6 +109,7 @@ Megjegyzés: a 0.x számozásban a `0.10` nagyobb, mint a `0.9`; a Cargo és a G
 
 * A Linux build **Ubuntu 22.04** alapú (régi glibc), hogy Mint/Ubuntu 22.04+ rendszeren is fusson. Az image megszűnése (2027. április) előtt át kell térni `ubuntu-24.04`-re, vagy statikus (`musl`) fordításra.
 * A `build.yml` artifact-neveiben a verziószám most kézzel van beírva; a `Cargo.toml` verziójával együtt kell léptetni (v0.9.0-nál `a_t_i-v0.9.0-…`), vagy automatizálni.
+* **Windows 7/8:** a stable Rust Windows 10+ API-kat használ. A `build-windows7` job nightly + `-Z build-std` + `*-win7-windows-msvc` (tier 3) célponttal épít, `continue-on-error`, valódi Windows 7-en még tesztelendő.
 * ⬜ Tag-re induló Release job: bináris + `SHA256SUMS` fájl.
 * Minden modul tesztjei futnak a CI-ban (`cargo test`).
 
